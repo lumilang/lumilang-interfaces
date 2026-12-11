@@ -17,5 +17,5 @@ when off, live in the private repository, and be switched on by one build option
 
 ## note
 
-Module: lumilang-mcp/debug/framebench/framebench.c in display-fleet-private; its pin in this repository follows its
+Module: lumilang-mcp/debug/framebench/framebench.c in the private debug repository; its pin in this repository follows its
 own merge (submodules skill, rules 1 and 3).

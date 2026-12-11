@@ -2,7 +2,7 @@
 
 ## need
 
-A lumilang document or state arrives from a server, a plugin or a person, and the panel draws what it parses. jsmn, the tokeniser luminode used first, accepted 62 of JSONTestSuite's 188 must-refuse files (`[1 true]`, `{"a":1,}`, `[][]`, raw tabs in strings), and its close-bracket scan was quadratic: a 64 KB document of nested brackets cost 4.8 G instructions before the depth check ran (2026-09-26). A document that is not JSON must be refused rather than half drawn, and one that is must cost time in proportion to its length. Text is held to more than RFC 8259 asks: LVGL's UTF-8 decoder reads past a truncated sequence, a NUL splits a span's length from its C string, and an id or verb may become part of an MQTT topic. A string that is not valid UTF-8, holds a NUL, or escapes an unpaired surrogate is refused at parse.
+A lumilang document or state arrives from a server, a plugin or a person, and the panel draws what it parses. A document that is not JSON must be refused rather than half drawn, and one that is must cost time in proportion to its length. Text is held to more than RFC 8259 asks: LVGL's UTF-8 decoder reads past a truncated sequence, a NUL splits a span's length from its C string, and an id or verb may become part of an MQTT topic. A string that is not valid UTF-8, holds a NUL, or escapes an unpaired surrogate is refused at parse.
 
 ## accepts
 

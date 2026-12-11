@@ -22,7 +22,6 @@ work instead of constraining future work.
 - the report names both resolutions - the status is stale, or the markers trace work this entry records rather than constrains - so it is a question with next moves rather than a flag somebody learns to scroll past
 - it reports rather than fails, on REG-3's own argument about a check people switch off: a `next` entry acquiring its first marker mid-branch is ordinary, and failing on it would make the signal cost more than it returns
 - the check is shown able to fail before a pass from it counts: a fixture register with a `next` entry and a marker for its id is caught, and the same entry at `gap` is not
-- an entry that records a defect rather than stating a property does not enter the register at all; a defect still live is an issue and the incident behind it is a `lessons/` file - **not met, and not checkable**: this one is a reading. What is gated is the mechanical half above, and nothing gates the rest
 
 ## note
 

@@ -24,8 +24,5 @@ A panel loading a bundle is DEV-36; a store install producing one is CLD-82; int
 stored bytes refuses a change at rest before the decompressor sees it; only the store's whole-file sha256 (or a
 signature) vouches for the writer, and a wrong decode of the right length passes. It replaces zlib's adler32.
 
-The format changed with no version bump (2026-11-27), yet the published store has served Flappy in the old,
-zlib-wrapped form (read 2026-11-30). An installed copy stays, tile and all, but after the firmware update a tap does
-nothing; the log says `the script entry is refused: corrupt`. The user recovers in the plugin manager with Remove,
-then Install, once the store has republished; nothing offers this. Older firmware cannot open the new form until it
+ Older firmware cannot open the new form until it
 updates. An app stored unpacked is unaffected.

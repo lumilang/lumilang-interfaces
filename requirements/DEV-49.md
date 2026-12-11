@@ -2,7 +2,7 @@
 
 ## need
 
-An agent developing against a real panel (the dev MCP, display-fleet-private) needs to send MicroPython source, run it
+An agent developing against a real panel (the dev MCP) needs to send MicroPython source, run it
 with the panel's own capabilities (`lumilang`, `lumilang.http` with auth and custom headers, `lumilang.i2c`, `lumilang.render`), and
 read back everything the script prints. Source, stdin and output may be large. The contract is
 docs/architecture/dev-python-session.md; this requirement is the panel's side of it. It is dev-only by construction:

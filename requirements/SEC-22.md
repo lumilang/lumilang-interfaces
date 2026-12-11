@@ -2,7 +2,7 @@
 
 ## need
 
-A document that passes lumilangcheck made LVGL give up its layout and the assert behind it restart the panel; retained, that is a reboot loop on every boot (fuzz finding B-F03: two 50% boxes in a hugging col, or a wrapping 2 px row). A retained hostile document must never brick a panel, whatever the cause, and the cause found must not be reachable at all.
+A document that passes lumilangcheck made LVGL give up its layout and the assert behind it restart the panel; retained, that is a reboot loop on every boot. A retained hostile document must never brick a panel, whatever the cause, and the cause found must not be reachable at all.
 
 ## accepts
 

@@ -2,7 +2,7 @@
 
 ## need
 
-The touch question was picked only by information gain over two or more candidates, so a session with one candidate was never asked and the board's touch was never looked for. Whether the board has touch decides whether a touch test is owed, and a board without it can be confirmed only on the owner's no, so the question does not depend on what the catalogue holds for the chip.
+ Whether the board has touch decides whether a touch test is owed, and a board without it can be confirmed only on the owner's no, so the question does not depend on what the catalogue holds for the chip.
 
 ## accepts
 

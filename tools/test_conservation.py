@@ -58,6 +58,41 @@ def main():
         unexplained = copy.deepcopy(manifest)
         unexplained["entries"]["A-2"]["target_sha"] = "0" * 64
         case("a difference with no reason", True, manifest_used=unexplained)
+
+        def later(what, faults_expected, history, registers):
+            nonlocal bad
+            changed = copy.deepcopy(manifest)
+            for rid, events in history.items():
+                changed["entries"][rid]["after_split"] = events
+            found, counts, _added = conservation.check(changed, registers, now=True)
+            caught = bool(found)
+            bad += caught != faults_expected or sum(counts.values()) != 3
+            print(f"{'ok  ' if caught == faults_expected else 'FAIL'} {what}: {found or 'conserved'} {counts}")
+
+        only_one = register(tmp / "f4", {"A-1": "one"})
+        moved_in = register(tmp / "s4", {"A-3": "three", "A-2": "two"})
+        later("an entry removed with its reason", False,
+              {"A-2": [{"action": "removed", "reason": "superseded by A-1"}]}, {"first": str(only_one), "second": str(second)})
+        later("an entry removed with no reason", True,
+              {"A-2": [{"action": "removed", "reason": " "}]}, {"first": str(only_one), "second": str(second)})
+        later("an entry removed but still held", True,
+              {"A-2": [{"action": "removed", "reason": "a task"}]}, regs)
+        later("an entry merged into one that is held", False,
+              {"A-2": [{"action": "merged", "into": "A-1", "reason": "the same property"}]},
+              {"first": str(only_one), "second": str(second)})
+        later("an entry merged into one that is gone", True,
+              {"A-2": [{"action": "merged", "into": "A-1", "reason": "the same property"}]},
+              {"first": str(register(tmp / "f5", {})), "second": str(second)})
+        later("an entry merged into a removed one", True,
+              {"A-2": [{"action": "merged", "into": "A-1", "reason": "x"}], "A-1": [{"action": "removed", "reason": "y"}]},
+              {"first": str(register(tmp / "f6", {})), "second": str(second)})
+        later("an entry moved and held in its new register", False,
+              {"A-2": [{"action": "moved", "to": "second", "reason": "second builds it"}]},
+              {"first": str(only_one), "second": str(moved_in)})
+        later("an entry moved but still in its old register", True,
+              {"A-2": [{"action": "moved", "to": "second", "reason": "second builds it"}]},
+              {"first": str(first), "second": str(moved_in)})
+        later("an unknown action", True, {"A-2": [{"action": "dropped", "reason": "x"}]}, regs)
         print(json.dumps({"failures": bad}))
         return 1 if bad else 0
 
