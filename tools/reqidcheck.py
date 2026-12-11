@@ -110,23 +110,33 @@ def faults(mine, own_main, floor, elsewhere):
     return out
 
 
-def floor_table():
+def ids_table():
     if not regroot.IDS_FILE.is_file():
         raise CannotAsk(f"{regroot.IDS_FILE} is missing")
-    return json.loads(regroot.IDS_FILE.read_text()).get("floor", {})
+    return json.loads(regroot.IDS_FILE.read_text())
+
+
+def allocated(table):
+    """Ids the split already handed out to a register: moving one between registers allocates nothing."""
+    return set().union(*map(set, table.get("registers", {}).values()))
 
 
 def cmd_check(_args):
-    mine = added_here()
+    table = ids_table()
+    moved = added_here() & allocated(table)
+    mine = added_here() - moved
+    if moved:
+        print(f"reqidcheck: {len(moved)} id(s) this branch adds were allocated at the split and only change register")
     if not mine:
-        print("reqidcheck: this branch adds no requirement id")
+        print("reqidcheck: this branch allocates no new requirement id")
         return 0
     base = "origin/" + (os.environ.get("GITHUB_BASE_REF") or "main")
-    own_main = set(ANY.findall(git("show", f"{base}:requirements.yml")))
+    shown = subprocess.run(["git", "-C", str(regroot.ROOT), "show", f"{base}:requirements.yml"], capture_output=True, text=True)
+    own_main = set(ANY.findall(shown.stdout)) if shown.returncode == 0 else set()  # a register new on this branch
     branch = os.environ.get("GITHUB_HEAD_REF") or git("rev-parse", "--abbrev-ref", "HEAD").strip()
     elsewhere = live_ids(regroot.REPOSITORY)
     elsewhere.update(open_pull_ids(branch))
-    found = faults(mine, own_main, floor_table(), elsewhere)
+    found = faults(mine, own_main, table.get("floor", {}), elsewhere)
     for line in found:
         print(f"reqidcheck: {line}")
     if not found:
@@ -155,6 +165,9 @@ def cmd_selftest(_args):
         caught = bool(faults(mine, own, floor, elsewhere))
         bad += caught != expect
         print(f"{'ok  ' if caught == expect else 'FAIL'} {what}: {'caught' if caught else 'free'}")
+    moved = {"HW-12", "HW-400"} - allocated({"registers": {"lumilang-ha": ["HW-12"], "lumilang-engine": ["UI-1"]}})
+    bad += moved != {"HW-400"}
+    print(f"{'ok  ' if moved == {'HW-400'} else 'FAIL'} an id the split allocated only moves; a new one is checked: {sorted(moved)}")
     found = ADDED.findall("+  - id: UI-7\n   - id: UI-8\n+  - id: D2\n")
     bad += found != ["UI-7", "D2"]
     print(f"{'ok  ' if found == ['UI-7', 'D2'] else 'FAIL'} an added id line is read from a diff: {found}")
