@@ -359,6 +359,14 @@ requirements:
     depends_on: [CAP-13]
     text: requirements/CAP-15.md
 
+  - id: CI-10
+    title: A newly pasted duplicate block of code or comment does not merge silently
+    status: done
+    kind: constraint
+    projects: all
+    repositories: [lumilang-engine, lumilang-firmware]
+    text: requirements/CI-10.md
+
   - id: CI-12
     title: Every CI job finishes within four minutes, so one blocking wait never outruns the cache
     status: gap
@@ -863,6 +871,15 @@ requirements:
     depends_on: [UI-42, FMT-29]
     text: requirements/FMT-30.md
 
+  - id: FMT-32
+    title: The kindkeys check passes at or below a named count of disagreements, and that count only falls
+    status: done
+    kind: constraint
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [FMT-24]
+    text: requirements/FMT-32.md
+
   - id: HA-1
     title: "The screen editor draws an edit on the panel's own renderer, outlines included, within 50 ms at p95"
     status: done
@@ -1346,7 +1363,7 @@ requirements:
     status: gap
     kind: capability
     projects: [panel, plugins, plugin-lab]
-    repositories: [lumilang-android, lumilang-firmware]
+    repositories: [lumilang-android, lumilang-engine, lumilang-firmware]
     depends_on: [PLG-21, PLAB-16, HW-1, PLG-2]
     issue: 26
     text: requirements/PLG-30.md
@@ -2651,6 +2668,15 @@ requirements:
     depends_on: [UI-59, CAP-6]
     text: requirements/UI-94.md
 
+  - id: UI-95
+    title: On an esp32s3 the RGB565 fills, masked fills and copies run on the PIE vector unit and draw exactly the scalar pixels
+    status: done
+    kind: capability
+    projects: [panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-59, UI-93, UI-94]
+    text: requirements/UI-95.md
+
   - id: UI-96
     title: A panel's frame holds only values its glass can show; every reduction is an explicit upstream decision
     status: next
@@ -2903,6 +2929,15 @@ requirements:
     repositories: [lumilang-engine, lumilang-firmware]
     depends_on: [UI-180, CI-53]
     text: requirements/UI-174.md
+
+  - id: UI-177
+    title: Generated fonts and icons store each picture once
+    status: done
+    kind: constraint
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-63, UI-96, CI-53]
+    text: requirements/UI-177.md
 
   - id: UI-181
     title: The polygon and path rasteriser holds no state two draw units share
