@@ -93,6 +93,16 @@ def main():
               {"A-2": [{"action": "moved", "to": "second", "reason": "second builds it"}]},
               {"first": str(first), "second": str(moved_in)})
         later("an unknown action", True, {"A-2": [{"action": "dropped", "reason": "x"}]}, regs)
+        changed = copy.deepcopy(manifest)
+        changed["entries"]["A-2"]["after_split"] = [{"action": "moved", "to": "second", "reason": "second builds it"}]
+        found, _c, _a = conservation.check(changed, {"first": str(first), "second": str(moved_in)}, now=True,
+                                           at_split={"first"})
+        bad += bool(found)
+        print(f"{'FAIL' if found else 'ok  '} a register read at its split still holds an id that left it: {found or 'conserved'}")
+        found, _c, _a = conservation.check(changed, {"first": str(first), "second": str(second)}, now=True,
+                                           at_split={"first"})
+        bad += not found
+        print(f"{'ok  ' if found else 'FAIL'} ... but the id's new register must hold it: {found or 'conserved'}")
         print(json.dumps({"failures": bad}))
         return 1 if bad else 0
 
