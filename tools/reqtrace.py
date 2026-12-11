@@ -829,9 +829,14 @@ def scan_code():
     hits = {}
     loaded = {p.resolve() for p in LOADED}
     for base in scan_roots():
-        tracked = tracked_files(base)
-        for f in sorted(base.rglob("*")):
-            if tracked is not None and f.relative_to(base).as_posix() not in tracked:
+        if base.is_file():  # a scan root may name one file, such as a top-level script
+            files, base_dir = [base], base.parent
+            tracked = None
+        else:
+            files, base_dir = sorted(base.rglob("*")), base
+            tracked = tracked_files(base)
+        for f in files:
+            if tracked is not None and f.relative_to(base_dir).as_posix() not in tracked:
                 continue
             for rid, n, kind, text in code_markers(f, loaded):
                 hits.setdefault(rid, []).append((f.relative_to(ROOT), n, kind, text))
@@ -852,10 +857,11 @@ def stray_markers():
     except (OSError, subprocess.SubprocessError):
         return []
     scanned = tuple(d + "/" for d in SCAN_DIRS)
+    scanned_files = set(SCAN_DIRS)
     loaded = {p.resolve() for p in LOADED}
     out = []
     for rel in r.stdout.splitlines():
-        if not rel or rel.startswith(scanned) or rel == "requirements.yml" or (
+        if not rel or rel.startswith(scanned) or rel in scanned_files or rel == "requirements.yml" or (
                 SHARED_REG and (ROOT / rel).resolve().is_relative_to(SHARED_REG.parent)):
             continue
         out += [(rel, n, rid) for rid, n, _k, _t in code_markers(ROOT / rel, loaded)]
