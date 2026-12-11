@@ -101,8 +101,10 @@ def survivor(rid, entries, seen=()):
     return survivor(into, entries, (*seen, rid))
 
 
-def check(manifest, registers, source=None, display_fleet=None, ids_only=False, now=False):
-    """Fault lines, and the count per target. `now` applies each entry's after_split history."""
+def check(manifest, registers, source=None, display_fleet=None, ids_only=False, now=False, at_split=()):
+    """Fault lines, and the count per target. `now` applies each entry's after_split history; a register named in
+    `at_split` is read at its split because the split has not landed, so an id that left it since is not a fault
+    for still being there, while its new place is checked as always."""
     out = []
     entries = manifest["entries"]
     loaded = {name: load(directory) for name, directory in registers.items()}
@@ -118,7 +120,7 @@ def check(manifest, registers, source=None, display_fleet=None, ids_only=False, 
         target = now_target(item) if now else item["target"]
         counts[target] = counts.get(target, 0) + 1
         if target in ("removed", "merged"):
-            held = sorted(name for name in where.get(rid, []) if name != "display-fleet")
+            held = sorted(name for name in where.get(rid, []) if name != "display-fleet" and name not in at_split)
             if held:
                 out.append(f"{rid}: {target} since the split, still in {', '.join(held)}")
             if target == "merged":
@@ -128,7 +130,8 @@ def check(manifest, registers, source=None, display_fleet=None, ids_only=False, 
                 elif end in entries and now_target(entries[end]) in loaded and end not in where:
                     out.append(f"{rid}: merged into {end}, which no register holds")
             continue
-        found = [name for name in where.get(rid, []) if name != "display-fleet" or target == "display-fleet"]
+        found = [name for name in where.get(rid, []) if (name != "display-fleet" or target == "display-fleet")
+                 and (name == target or name not in at_split or not item.get("after_split"))]
         if target in loaded and target not in found:
             out.append(f"{rid}: missing from {target}")
         others = sorted(set(found) - {target})
@@ -209,7 +212,8 @@ def run_ci(private):
             registers = {r: fetch(r, ref_of(r), tmp / label.replace(" ", "-") / r) for r in names}
             if label == "on main":  # a register whose split has not landed is still read at its split
                 registers.update({r: str(tmp / "at-the-split" / r) for r in set(refs) - landed})
-            found, counts, _added = check(manifest, registers, ids_only=ids_only, now=label == "on main")
+            found, counts, _added = check(manifest, registers, ids_only=ids_only, now=label == "on main",
+                                          at_split=set(refs) - landed if label == "on main" else ())
             print(f"{label}: " + ", ".join(f"{t} {c}" for t, c in sorted(counts.items())) +
                   f"; sum {sum(counts.values())} of {manifest['count']}")
             for line in found:
