@@ -1,0 +1,57 @@
+# The shared register: its tools' own tests, its trace, free ids, no private leak, and the split's conservation.
+# Every LumiLang repository is private for now: the secret LUMILANG_READ_TOKEN reads the others and the private register.
+name: register
+on:
+  push: {branches: [main]}
+  pull_request:
+  schedule: [{cron: "41 4 * * *"}]
+  workflow_dispatch:
+permissions: {contents: read, pull-requests: read}
+concurrency:
+  group: register-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  register:
+    runs-on: [self-hosted, lumilang]
+    timeout-minutes: 10
+    env:
+      LUMILANG_READ_TOKEN: ${{ secrets.LUMILANG_READ_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 5
+        with: {fetch-depth: 0}
+      - name: PyYAML, which every register tool reads with
+        timeout-minutes: 5
+        run: python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --quiet --disable-pip-version-check --user pyyaml
+      - name: The register reader, splitter and formatter hold their tests
+        timeout-minutes: 3
+        run: python3 tools/test_reqtrace.py
+      - name: The conservation check fails on a lost, doubled or changed entry
+        timeout-minutes: 3
+        run: python3 tools/test_conservation.py
+      - name: The id check and the leak check can fail
+        timeout-minutes: 3
+        run: python3 tools/reqidcheck.py selftest && python3 tools/leakcheck.py selftest
+      - name: The shared register traces into these tools, and every reference resolves
+        timeout-minutes: 3
+        run: python3 tools/reqtrace.py check
+      - name: An id this change adds is free in every LumiLang register
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 3
+        env: {GITHUB_BASE_REF: "${{ github.base_ref }}"}
+        run: python3 tools/reqidcheck.py check
+      - name: The private register, read to check against
+        timeout-minutes: 3
+        run: |
+          [ -n "$LUMILANG_READ_TOKEN" ] || { echo "::error::LUMILANG_READ_TOKEN is empty: the leak check cannot read the private register"; exit 1; }
+          rm -rf "$RUNNER_TEMP/private"
+          git -c credential.helper='!f() { echo username=x-access-token; echo "password=$LUMILANG_READ_TOKEN"; }; f' \
+            clone -q --depth 1 https://github.com/lumilang/private-requirements.git "$RUNNER_TEMP/private"
+      - name: Nothing private is in the register or in a commit this change adds
+        timeout-minutes: 3
+        env: {BASE: "${{ github.event.pull_request.base.sha || github.event.before }}"}
+        run: |
+          span=HEAD
+          if [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ] && git cat-file -e "$BASE^{commit}" 2>/dev/null \
+             && [ "${{ github.event_name }}" != schedule ]; then span="$BASE..HEAD"; fi
+          python3 tools/leakcheck.py check --private "$RUNNER_TEMP/private" --history "$span"
