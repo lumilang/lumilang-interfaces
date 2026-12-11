@@ -7,8 +7,8 @@ A panel that installs a Python app by itself needs somewhere to have heard of it
 ## accepts
 
 - the store publishes `apps.json` beside `device.json` (additive: `device.json` is unchanged) with one entry per `kind: python` app listed in `plugin/store/store.json`, each naming id, kind, version, requires, url, bytes, sha256 and targets
-- each entry's url resolves inside the store origin to a file of exactly those bytes whose sha256 matches; `verify` reads the file back and refuses a missing file, a size or hash mismatch, and a url that leaves the origin
-- every `apps.json` entry begins with its `id` member, where a panel reading the list as it arrives starts a row, and `verify` refuses an entry that does not; the file has no byte or entry bound, because a panel keeps only the rows it can run (PLG-107)
+- each entry's url resolves inside the store origin to a file of exactly those bytes whose sha256 matches; `verify()` reads the file back and refuses a missing file, a size or hash mismatch, and a url that leaves the origin
+- every `apps.json` entry begins with its `id` member, where a panel reading the list as it arrives starts a row, and `verify()` refuses an entry that does not; the file has no byte or entry bound, because a panel keeps only the rows it can run (PLG-107)
 - the sha256 gives integrity against the bytes fetched, not authenticity of the publisher
 - the store page says "Install from the panel's plugin-manager" for each pushed app and has no install button
 

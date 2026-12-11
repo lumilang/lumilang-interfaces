@@ -36,6 +36,6 @@ bottom-centre keys under the pill in edge mode; it is a document to redraw.
 2026-09-07, host tier: cycling nav mode from the settings sheet changed the
 inset the next screen would use but left the app on the glass un-inset
 (`harness.py os --rotate` shows it), since nothing re-rendered it. Fixed as
-UI-18's rotation gap was: `dispatch_verb` in `ui_settings.c` calls
+UI-18's rotation gap was: `dispatch_verb()` in `ui_settings.c` calls
 `plug_refresh(NULL)` once after any verb that changed something the app reads
 live, so a future live setting inherits it.

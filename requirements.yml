@@ -187,6 +187,17 @@ repositories:
 
 requirements:
 
+  - id: APP-3
+    title: The optional Android display app can be a display that enrols like a panel, announces its logical size and scale, and reports no figure at 2x
+    status: next
+    kind: capability
+    projects: [panel, app]
+    repositories: [lumilang-android, lumilang-firmware]
+    depends_on: [APP-1, DEV-19, HA-15, SEC-10, SEC-11, SRV-9]
+    hypothesis: >-
+      A surface with a fixed size draws at 2x on a density-3 screen and the compositor scales it softly; not run on any device. The display module has never been built for ARM or run on a phone.
+    text: requirements/APP-3.md
+
   - id: APP-8
     title: "The Home Assistant integration, the web app and the mobile apps are translatable, and their translations are tested"
     status: next
@@ -195,6 +206,113 @@ requirements:
     repositories: [lumilang-ha, lumilang-android, display-fleet]
     depends_on: [APP-1, CLD-60]
     text: requirements/APP-8.md
+
+  - id: APP-11
+    title: The Android app's panel keeps running when the app is not on screen, and lets the phone sleep until it has work
+    status: next
+    kind: capability
+    projects: [app]
+    repositories: [lumilang-android, lumilang-firmware]
+    depends_on: [DEV-17, PLG-102]
+    hypothesis: >-
+      On a phone, with no wake lock held the CPU suspends between wakes, and a packet on the broker's TCP connection
+      wakes it long enough for the panel to take the lock; the emulator's CPU never suspends, so neither is seen there, nor that the panel's clock
+      (SystemClock.elapsedRealtimeNanos) brings an every() timer due after its period of real time asleep.
+      A maker's battery manager may still stop the service, and Wi-Fi power save may delay a message; recalled from
+      Android documentation, not seen on a phone.
+    text: requirements/APP-11.md
+
+  - id: APP-16
+    title: The Android app installs a store app on a tap and lends it no network
+    status: next
+    kind: capability
+    projects: [app, plugins]
+    repositories: [lumilang-android, lumilang-engine, lumilang-firmware]
+    depends_on: [PLG-103, PLG-107, PLG-124, APP-9]
+    hypothesis: >-
+      On a real phone the store is fetched over HTTPS through HttpsBridge and an app installs from a tap; seen on an Android 9 emulator, not on a phone.
+    text: requirements/APP-16.md
+
+  - id: APP-21
+    title: A stored Python app with the network grant renders its own screens in every Android APK
+    status: next
+    kind: capability
+    projects: [app, plugins]
+    repositories: [lumilang-android, lumilang-engine, lumilang-firmware]
+    depends_on: [APP-9, PLG-124, PLG-102]
+    hypothesis: >-
+      On a phone an app's render shows and its taps reach it as on the host's real renderer; no stored app in the APK
+      calls lumilang.render() yet.
+    text: requirements/APP-21.md
+
+  - id: APP-22
+    title: The dev Android app updates itself from the APK its public channel publishes, on a tap
+    status: next
+    kind: capability
+    projects: [app]
+    repositories: [lumilang-android, lumilang-firmware]
+    depends_on: [APP-13, CI-29]
+    hypothesis: >-
+      A phone's installer asks the person to allow installs from this app once and then confirms the update, and the app keeps its data; seen on an API 28 emulator only. The pages job publishes a login-free APK and its latest.json from the first main run after merge; not yet seen on the site or on a phone. hypothesis: an APK sent over the broker in 32,768-byte chunks is fetched four at a time, resumed after a lost link, kept once verified and installed from the card's second row; the receiver and the copy's rules are proved on the host, and on the emulator only the provisioning, announce and up/apk/state were seen.
+    text: requirements/APP-22.md
+
+  - id: APP-25
+    title: A Python app on a phone shows JPEG and PNG pictures, such as a camera's or an album cover, in an image node, decoded at the node's size
+    status: next
+    kind: capability
+    projects: [app, plugins]
+    repositories: [lumilang-android, lumilang-firmware]
+    depends_on: [APP-9, APP-21, PLG-95, HW-185]
+    hypothesis: >-
+      BitmapFactory's scaled decode on the API 28 emulator matches the host stub's reference within the stated tolerance and
+      a camera stream shows in the app's screen; nothing is seen on a phone, and the live wallpaper's own window has not
+      been looked at.
+    text: requirements/APP-25.md
+
+  - id: APP-28
+    title: Every surface of the Android app draws in 32 bits a pixel, so gradients, shadows and glows do not band
+    status: next
+    kind: capability
+    projects: [app]
+    repositories: [lumilang-android, lumilang-engine]
+    depends_on: [APP-14, DEV-19, DEV-64]
+    hypothesis: >-
+      Run on the build host only: the engine's full-colour path (LVGL at 32 bits, as CAP-11's chip image builds it) has not
+      been seen on an ARM build, an emulator or a phone, nor how Android's compositor and a launcher treat the alpha of a
+      widget's premultiplied bitmap.
+    text: requirements/APP-28.md
+
+  - id: APP-37
+    title: The Android app's settings open over the panel on Back, as a local document the panel draws
+    status: next
+    kind: capability
+    projects: [app]
+    repositories: [lumilang-android, lumilang-firmware]
+    depends_on: [DEV-33, UI-22, UI-162, SEC-20, APP-31]
+    hypothesis: >-
+      Run on the build host and an x86_64 API 34 emulator at most: a phone maker's Back gesture, a television remote's
+      Back and the launcher's look on a phone's glass have not been seen.
+    text: requirements/APP-37.md
+
+  - id: CAP-1
+    title: The widget ceiling is the records' own, and the pool is charged the screen
+    status: gap
+    kind: budget
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    issue: 4
+    costs: {records_pool_bytes: 1120, host_records_pool_bytes: 1904, ease_pool_bytes: 108, host_ease_pool_bytes: 160, pool_reserve_bytes: 2048, max_nodes: 32767}
+    text: requirements/CAP-1.md
+
+  - id: CAP-3
+    title: What a document costs against the same screen written by hand is bounded per dimension, and internal DRAM hardest
+    status: gap
+    kind: budget
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [CAP-1, DEV-3, UI-15, MEA-1]
+    costs: {build_ir_ratio_best: 0.70, build_ir_ratio_worst: 0.89, state_change_ir_ratio_worst: 2.57, scroll_ir_ratio: 2.40, pool_bytes_over_handwritten_worst: 96, pool_max_bytes_under_handwritten_best: 23496, static_dram_bytes: 6065, static_dram_bytes_handwritten: 880, heap_peak_bytes_host_worst: 29702, heap_bytes_per_document_byte_target: 7.9-8.1, measured_in: benchmarks/lvglcmp-suite.yml}
+    text: requirements/CAP-3.md
 
   - id: CAP-4
     title: lumilangcheck refuses a document the device's own parser would refuse
@@ -205,6 +323,15 @@ requirements:
     depends_on: [CAP-1, FMT-2]
     text: requirements/CAP-4.md
 
+  - id: CAP-5
+    title: A document's JSON text is parsed and then dismissed; nothing keeps it after the render
+    status: gap
+    kind: constraint
+    projects: [lumilang, panel, plugins]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [CAP-3, DEV-3]
+    text: requirements/CAP-5.md
+
   - id: CAP-6
     title: A document that arrives in pieces is parsed in pieces; no copy of its text exists
     status: done
@@ -213,6 +340,94 @@ requirements:
     repositories: [lumilang-engine, lumilang-firmware]
     depends_on: [CAP-5, SEC-7]
     text: requirements/CAP-6.md
+
+  - id: CAP-11
+    title: A 24-bit and a 32-bit frame is drawn and a 24-bit image linked in CI, so RGB888 support is not lost while no shipped image uses it
+    status: gap
+    kind: constraint
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [CAP-8, UI-27, CI-23]
+    text: requirements/CAP-11.md
+
+  - id: CAP-15
+    title: A GPU host draws LumiLang's sunk polygons and 3D scenes where and in the order the CPU draws them
+    status: gap
+    kind: capability
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [CAP-13]
+    text: requirements/CAP-15.md
+
+  - id: CI-12
+    title: Every CI job finishes within four minutes, so one blocking wait never outruns the cache
+    status: gap
+    kind: constraint
+    projects: all
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [CI-9]
+    text: requirements/CI-12.md
+
+  - id: CI-31
+    title: A renderer part calls its own layer and lower ones, and an upward call is counted and only shrinks
+    status: done
+    kind: constraint
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [CI-26]
+    text: requirements/CI-31.md
+
+  - id: CI-32
+    title: The renderer is fuzzed every night, a new crash is filed once, and a found one stays found
+    status: gap
+    kind: constraint
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [SEC-2]
+    hypothesis: >-
+      The workflow, triage and regression test run on the fuzz pool (dispatch 38474302250 completed doc, state and image on 2026-10-13 before it was cancelled); no scheduled night has completed yet.
+    text: requirements/CI-32.md
+
+  - id: CI-33
+    title: The renderer is fuzzed every night for its slowest documents and for documents that take more pool than a load is admitted with
+    status: gap
+    kind: constraint
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [CI-32, MEA-8, CAP-1]
+    text: requirements/CI-33.md
+
+  - id: CI-35
+    title: The renderer is fuzzed every night through scripts of state, time and input on a loaded document, and what a script must never cause is a finding
+    status: gap
+    kind: constraint
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [CI-32, PRO-7, UI-57, UI-100, UI-106, UI-108]
+    hypothesis: >-
+      One dispatch ran seq on the fuzz pool (run 38544185734, 25 min, 2386 inputs kept, three new findings); no scheduled night has run it yet.
+    text: requirements/CI-35.md
+
+  - id: CI-44
+    title: Every drag part and turnable arc in the examples is swept to both ends on five boards, and a new failure, a fixed known one or one under a closed issue fails the check
+    status: next
+    kind: constraint
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-57, UI-124, CI-12, CI-23]
+    text: requirements/CI-44.md
+
+  - id: CI-57
+    title: A scheduled workflow that fails, stops or loses its run records raises an issue
+    status: gap
+    kind: constraint
+    projects: all
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [CI-9, CI-32]
+    hypothesis: >-
+      Shown on a faked GitHub only: no report job has run on GitHub, and nobody has checked that the Secret the
+      CronJob names may read Actions runs and write issues.
+    text: requirements/CI-57.md
 
   - id: CLD-3
     title: "A Home Assistant user proves their instance and gets an account"
@@ -286,6 +501,63 @@ requirements:
     depends_on: [CLD-75, HW-34]
     text: requirements/CLD-81.md
 
+  - id: DEV-2
+    title: Render a UI received at runtime
+    status: gap
+    kind: capability
+    projects: [panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [D2]
+    costs: {frame_ms_per_widget: 0.35}
+    text: requirements/DEV-2.md
+
+  - id: DEV-3
+    title: Named state, bound to widgets
+    status: gap
+    kind: capability
+    projects: [panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [D2]
+    costs: {bytes_per_update: 16}
+    text: requirements/DEV-3.md
+
+  - id: DEV-5
+    title: The device reports what it actually built
+    status: gap
+    kind: constraint
+    projects: [panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [DEV-2]
+    text: requirements/DEV-5.md
+
+  - id: DEV-9
+    title: Never leave the panel blank
+    status: gap
+    kind: constraint
+    projects: [panel, plugins]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [DEV-6, DEV-7]
+    issue: 5
+    text: requirements/DEV-9.md
+
+  - id: DEV-15
+    title: The renderer's device log lines are numbered, and the host prints their text
+    status: done
+    kind: constraint
+    projects: [panel, lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [DEV-12, FMT-1]
+    text: requirements/DEV-15.md
+
+  - id: DEV-16
+    title: mqtt-link dials the broker and identity provisioned into keep, so an image need carry no device credential
+    status: done
+    kind: constraint
+    projects: [panel, plugins]
+    repositories: [lumilang-android, lumilang-firmware]
+    depends_on: [DEV-11, DEV-13, PLG-25, SRV-19]
+    text: requirements/DEV-16.md
+
   - id: DEV-18
     title: A panel announces itself on the broker, and its presence is a retained status backed by a last will
     status: done
@@ -295,6 +567,42 @@ requirements:
     depends_on: [DEV-11, DEV-13, PLG-93, PLG-94, UI-57, UI-60, UI-61, UI-63]
     issue: 975
     text: requirements/DEV-18.md
+
+  - id: DEV-21
+    title: "The panel never crashes: a limit is a refusal, and every stack is sized from a bound"
+    status: gap
+    kind: constraint
+    projects: [panel, plugins]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [DEV-9, CAP-6]
+    text: requirements/DEV-21.md
+
+  - id: DEV-23
+    title: "Memory is only read and written where it belongs: no out-of-bounds access, use after free or unchecked outside index"
+    status: gap
+    kind: constraint
+    projects: [panel, plugins]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [DEV-21]
+    text: requirements/DEV-23.md
+
+  - id: DEV-24
+    title: "Running out of memory is handled gracefully, and the panel is guaranteed to restore itself"
+    status: gap
+    kind: constraint
+    projects: [panel, plugins]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [DEV-21, DEV-22, DEV-9, CAP-6]
+    text: requirements/DEV-24.md
+
+  - id: DEV-25
+    title: The announce says which size classes the panel lays documents out in
+    status: done
+    kind: capability
+    projects: [panel, plugins]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [DEV-18, UI-5, UI-7]
+    text: requirements/DEV-25.md
 
   - id: DEV-28
     title: A panel says what it is made of on a retained up/device, apart from what changes while it runs
@@ -340,6 +648,38 @@ requirements:
     repositories: [lumilang-firmware, lumilang-ha]
     depends_on: [DEV-18, UI-120, HW-180]
     text: requirements/DEV-47.md
+
+  - id: DEV-49
+    title: "Experimental: an agent runs MicroPython on an armed dev panel and reads everything it prints, nothing dropped"
+    status: done
+    kind: capability
+    projects: [plugins, panel, lumilang]
+    repositories: [lumilang-android, lumilang-engine, lumilang-firmware]
+    depends_on: [PLG-102, PLG-104, NET-5, DEV-13]
+    text: requirements/DEV-49.md
+
+  - id: DEV-62
+    title: The Android app offers home-screen widgets, pictures of a LumiLang screen whose buttons and toggles work
+    status: gap
+    kind: capability
+    projects: [panel, plugins]
+    repositories: [lumilang-android, lumilang-engine]
+    depends_on: [APP-11, APP-12, DEV-17, DEV-33, PLG-30]
+    hypothesis: >-
+      Run only on the build host and x86_64 emulators (Android 12, and 9 for the contexts and the chosen-screen wallpaper): no phone, ARM, other launcher or picture over the bitmap budget has been seen, nor what a phone's battery manager does to the panel or the widgets.
+    text: requirements/DEV-62.md
+
+  - id: DEV-66
+    title: A home-screen widget lets a finger set a slider, an arc or a pad with dense taps
+    status: gap
+    kind: capability
+    projects: [panel, plugins]
+    repositories: [lumilang-android, lumilang-engine]
+    depends_on: [DEV-62]
+    hypothesis: >-
+      Run only on the host renderer: no phone or launcher has pressed 3.5 mm steps, nor shown what it does with 64 click
+      areas on a widget, and the RemoteViews and PendingIntent limit of Android was not measured.
+    text: requirements/DEV-66.md
 
   - id: DOC-1
     title: A committed document is corrected in the same change that makes it wrong
@@ -400,7 +740,7 @@ requirements:
     status: done
     kind: constraint
     projects: [lumilang, panel, server]
-    repositories: [lumilang-engine, lumilang-firmware]
+    repositories: [lumilang-firmware]
     depends_on: [FMT-2, FMT-4]
     text: requirements/FMT-6.md
 
@@ -478,6 +818,15 @@ requirements:
     depends_on: [FMT-1, UI-57]
     text: requirements/FMT-16.md
 
+  - id: FMT-22
+    title: Every word of LumiLang's vocabulary is in an example and in a test
+    status: done
+    kind: constraint
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [FMT-4]
+    text: requirements/FMT-22.md
+
   - id: FMT-24
     title: Every key lumilangcheck accepts on a node kind is one the renderer reads there, measured on the renderer
     status: done
@@ -504,6 +853,33 @@ requirements:
     repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
     depends_on: [FMT-2, UI-132, SEC-7]
     text: requirements/FMT-29.md
+
+  - id: FMT-30
+    title: LumiLang's maths is integer or fixed point; a float, double or int64 helper it calls is a measured, listed exception
+    status: next
+    kind: constraint
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-42, FMT-29]
+    text: requirements/FMT-30.md
+
+  - id: HA-1
+    title: "The screen editor draws an edit on the panel's own renderer, outlines included, within 50 ms at p95"
+    status: done
+    kind: capability
+    projects: [ha, lumilang]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [WEB-18, WEB-10, FMT-5]
+    text: requirements/HA-1.md
+
+  - id: HA-2
+    title: "A scroll or carousel position survives a new document, a growing list and an edit"
+    status: next
+    kind: capability
+    projects: [ha, panel, lumilang]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-ha, lumilang-tools]
+    depends_on: [UI-15, WEB-10, DEV-9]
+    text: requirements/HA-2.md
 
   - id: HA-20
     title: "LumiLang's core carries no Home Assistant concept; HA theming reaches a panel only as an ordinary theme"
@@ -558,6 +934,16 @@ requirements:
     repositories: [lumilang-ha, display-fleet]
     depends_on: [HA-30, HA-41, HA-42, SRV-12, CLD-65]
     text: requirements/HA-53.md
+
+  - id: HA-54
+    title: "Home Assistant matches a panel's fingerprint locally, relays identify sessions server-side, and sends people without internet to the web installer"
+    status: obsolete
+    kind: capability
+    projects: [ha]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [HW-35, HW-37, HW-38, SRV-28]
+    superseded_by: [HA-84, HA-85]
+    text: requirements/HA-54.md
 
   - id: HA-62
     title: "Home Assistant serves its panels an MQTT endpoint on its own port, with a login and a topic space per panel, so no broker is needed"
@@ -631,6 +1017,15 @@ requirements:
     depends_on: [HW-1, HW-23, UI-3, UI-13]
     text: requirements/HW-33.md
 
+  - id: HW-34
+    title: "A board's fingerprint is one versioned record of what it shows without a person, the same from the probe and the panel"
+    status: next
+    kind: constraint
+    projects: [probe, panel]
+    repositories: [lumilang-firmware, lumilang-tools]
+    depends_on: [HW-2, HW-8, HW-12]
+    text: requirements/HW-34.md
+
   - id: HW-52
     title: "Only our own firmware is captured, and the hello verb says which firmware and build it is"
     status: next
@@ -639,6 +1034,69 @@ requirements:
     repositories: [lumilang-firmware, lumilang-ha]
     depends_on: [HW-34]
     text: requirements/HW-52.md
+
+  - id: HW-75
+    title: "A board-settings test keeps each touch's target, raw and mapped point and timing, and a random panel id links later changes"
+    status: next
+    kind: capability
+    projects: [panel]
+    repositories: [lumilang-firmware, lumilang-tools]
+    depends_on: [HW-34, HW-37, UI-18]
+    text: requirements/HW-75.md
+
+  - id: HW-76
+    title: "The server orders the lamp search: a white frame from each map with its power enable, then halving; the probe executes"
+    status: next
+    kind: capability
+    projects: [probe]
+    repositories: [lumilang-firmware, lumilang-tools]
+    depends_on: [WEB-31, HW-78, HW-79]
+    text: requirements/HW-76.md
+
+  - id: HW-82
+    title: The reference board corpus is rebuilt from pinned upstream sources, every role a source gives a pin in a versioned field with its file and line
+    status: done
+    kind: capability
+    projects: [probe, panel]
+    repositories: [lumilang-firmware, lumilang-tools]
+    depends_on: [HW-74]
+    text: requirements/HW-82.md
+
+  - id: HW-84
+    title: The probe identifies an IO expander on a found bus and switches one of its pins at a time, briefly, at the server's word
+    status: next
+    kind: capability
+    projects: [probe]
+    repositories: [lumilang-firmware, lumilang-tools]
+    depends_on: [HW-67, HW-79, HW-80, SRV-36]
+    text: requirements/HW-84.md
+
+  - id: HW-85
+    title: The probe pulses a touch reset candidate with a GT911's INT strap timing and scans the pair, at the server's word
+    status: next
+    kind: capability
+    projects: [probe]
+    repositories: [lumilang-firmware, lumilang-tools]
+    depends_on: [HW-64, HW-79, HW-80, SRV-36]
+    text: requirements/HW-85.md
+
+  - id: HW-96
+    title: The probe races a group of pins and records only the order in which they flip
+    status: next
+    kind: capability
+    projects: [probe]
+    repositories: [lumilang-firmware, lumilang-tools]
+    depends_on: [HW-12, HW-34]
+    text: requirements/HW-96.md
+
+  - id: HW-116
+    title: The probe measures and drives GPIO 43 and 44 when the console is not on UART0, and the ranker never counts a reserved console pin against a board
+    status: next
+    kind: capability
+    projects: [probe]
+    repositories: [lumilang-firmware, lumilang-tools]
+    depends_on: [HW-8, HW-34, HW-80]
+    text: requirements/HW-116.md
 
   - id: HW-121
     title: The probe reports touch taps as touch/1 evidence (position, time, pressure, a centre mark and the server's nonce), never a verdict, and drives a GT911 through the board file's driver
@@ -703,9 +1161,21 @@ requirements:
     status: done
     kind: capability
     projects: [probe, server]
-    repositories: [lumilang-firmware, lumilang-tools, display-fleet]
+    repositories: [lumilang-tools, display-fleet]
     depends_on: [HW-152, SRV-89, WEB-34]
     text: requirements/HW-153.md
+
+  - id: HW-154
+    title: The probe lights and draws on a MIPI-DSI panel on an ESP32-P4 through board_io, with the Tab5's expander reset and panel revision probe
+    status: next
+    kind: capability
+    projects: [probe, server]
+    repositories: [lumilang-firmware, lumilang-tools]
+    depends_on: [HW-152, HW-153, HW-67, HW-69, HW-90]
+    hypothesis: |
+      The Tab5's ST7123 comes up from the same board_io_dsi_open call, expander reset and revision probe the panel image makes;
+      known from reading panel_display.c, not seen on glass from the probe.
+    text: requirements/HW-154.md
 
   - id: HW-162
     title: A board whose controller borrows the ILI9341 init is offered with one callout that says the sequence is borrowed and not yet seen on a real screen
@@ -716,14 +1186,14 @@ requirements:
     depends_on: [HW-160, HW-151, WEB-82]
     text: requirements/HW-162.md
 
-  - id: HW-169
-    title: A controller that takes only 18-bit pixels over SPI, the ILI9486, is blocked in the support table until the panel has an 18-bit pixel path, instead of being lent a 16-bit init
-    status: next
+  - id: LAB-13
+    title: Everything shipped can be driven and observed, on every tier including a real board, and a test asks where a widget is rather than working it out
+    status: gap
     kind: constraint
-    projects: [server]
-    repositories: [lumilang-firmware, display-fleet]
-    depends_on: [HW-150, HW-160]
-    text: requirements/HW-169.md
+    projects: [panel, plugins, lumilang, esp32-lab, plugin-lab]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [LAB-1, LAB-6, UI-15, DEV-12, PLG-13]
+    text: requirements/LAB-13.md
 
   - id: LIC-1
     title: The wire format must not be the LVGL XML Specification
@@ -734,6 +1204,46 @@ requirements:
     depends_on: [D2]
     issue: 2
     text: requirements/LIC-1.md
+
+  - id: MEA-3
+    title: A browser render counts its own instructions, per frame and per widget, identically on every run
+    status: gap
+    kind: capability
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [WEB-7, MEA-1]
+    hypothesis: >-
+      An esp32s3 build executes about as many Xtensa instructions per wasm
+      instruction as x86-64 does (Ir/wasm 0.516-0.610 across the calibration
+      scenarios), at about one instruction per cycle; neither is observed.
+    text: requirements/MEA-3.md
+
+  - id: MEA-8
+    title: What one render of a document costs is counted deterministically on the host, and costs a release image nothing
+    status: done
+    kind: capability
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [MEA-7, CAP-1]
+    text: requirements/MEA-8.md
+
+  - id: MEA-12
+    title: The frame-timing capability is off in every CI and release image and on only in a lab build
+    status: next
+    kind: constraint
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [MEA-10, WEB-22]
+    text: requirements/MEA-12.md
+
+  - id: MEA-22
+    title: LumiLang-minimal measures what the engine and the LVGL it needs cost alone, per chip, with one command
+    status: next
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-208, CAP-9]
+    text: requirements/MEA-22.md
 
   - id: MGT-1
     title: Most of the fleet's state is already on the wire
@@ -771,6 +1281,28 @@ requirements:
     depends_on: [WEB-3, PROV-1, MGT-6]
     text: requirements/MGT-7.md
 
+  - id: NET-5
+    title: A panel makes the HTTP request an agent asks for from the network it stands on, and streams the answer back in numbered frames
+    status: next
+    kind: capability
+    projects: [panel, plugins]
+    repositories: [lumilang-android, lumilang-firmware]
+    depends_on: [NET-2, NET-4, PLG-58, DEV-11, DEV-45]
+    hypothesis: >-
+      A real board streams an answer larger than any of its buffers over the broker without losing a frame, at a rate that finishes in minutes; QEMU has shown the frames, not the Wi-Fi.
+    text: requirements/NET-5.md
+
+  - id: NET-6
+    title: A plugin or the dev Python session reads the panel's own IPv4 address, subnet mask and gateway from one capability that sends nothing
+    status: gap
+    kind: capability
+    projects: [panel, plugins]
+    repositories: [lumilang-android, lumilang-firmware]
+    depends_on: [PLG-21, DEV-49]
+    hypothesis: >-
+      The esp_netif read answers the address, subnet mask and gateway the lease gave on an esp32s3 dev image; it links there, and no QEMU boot or board has read it yet.
+    text: requirements/NET-6.md
+
   - id: OTA-7
     title: An image reaches a panel only through the release channel it follows, and promotion moves the same signed bytes
     status: next
@@ -790,6 +1322,34 @@ requirements:
     depends_on: [OTA-7]
     issue: 1051
     text: requirements/OTA-9.md
+
+  - id: OTA-14
+    title: An accepted update gets the memory the document held, and a failed one puts the document back
+    status: gap
+    kind: constraint
+    projects: [panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [OTA-1, DEV-9, CAP-1]
+    text: requirements/OTA-14.md
+
+  - id: PLG-21
+    title: A plugin is developed on a host, and the harness says what it cannot see
+    status: done
+    kind: constraint
+    projects: [plugins, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [PLG-2, PLG-14, PLG-20, PLG-3, CI-3]
+    text: requirements/PLG-21.md
+
+  - id: PLG-30
+    title: The operating system boots on a host, not only in QEMU
+    status: gap
+    kind: capability
+    projects: [panel, plugins, plugin-lab]
+    repositories: [lumilang-android, lumilang-firmware]
+    depends_on: [PLG-21, PLAB-16, HW-1, PLG-2]
+    issue: 26
+    text: requirements/PLG-30.md
 
   - id: PLG-33
     title: The plugin API is versioned, and a break announces itself
@@ -814,6 +1374,54 @@ requirements:
         beside it.
     text: requirements/PLG-33.md
 
+  - id: PLG-35
+    title: A plugin can ask what time it is, and is told whether the answer is real
+    status: done
+    kind: capability
+    projects: [plugins, panel]
+    repositories: [lumilang-android, lumilang-firmware]
+    depends_on: [PLG-1, PLG-2, PLG-4, PLG-21, PLG-30, UI-10]
+    text: requirements/PLG-35.md
+
+  - id: PLG-54
+    title: cap_https has a real, portable implementation off ESP-IDF
+    status: done
+    kind: capability
+    projects: [plugins, plugin-lab]
+    repositories: [lumilang-android, lumilang-firmware]
+    depends_on: [PLG-21, PLG-20, SEC-2]
+    issue: 447
+    text: requirements/PLG-54.md
+
+  - id: PLG-55
+    title: tcp and wol are real capabilities off the ESP32 too
+    status: done
+    kind: capability
+    projects: [plugins]
+    repositories: [lumilang-android, lumilang-firmware]
+    depends_on: [PLG-21, PLG-19, PLG-29, PLG-30]
+    text: requirements/PLG-55.md
+
+  - id: PLG-56
+    title: "cap_keep survives a reboot off the ESP32: Linux host and Android"
+    status: done
+    kind: capability
+    projects: [plugins]
+    repositories: [lumilang-android, lumilang-firmware]
+    depends_on: [PLG-25, PLG-21]
+    text: requirements/PLG-56.md
+
+  - id: PLG-58
+    title: cap_https can deliver a response incrementally, without a caller-sized buffer
+    status: done
+    kind: capability
+    projects: [plugins, plugin-lab]
+    repositories: [lumilang-android, lumilang-firmware]
+    depends_on: [PLG-54, PLG-21, PLG-3]
+    issue: 456
+    costs: {diram_delta_bytes: 0, measured_in: "plugc.py --target esp32c3 ram samsung-tv --baseline launcher, RAM-MEASURING.md method 1"}
+    text: requirements/PLG-58.md
+
   - id: PLG-79
     title: The store publishes a bounded list of Python apps a panel can install, with each app's url, bytes and sha256
     status: next
@@ -822,6 +1430,15 @@ requirements:
     repositories: [lumilang-firmware, display-fleet]
     depends_on: [PLG-1, PLG-51, PLG-77]
     text: requirements/PLG-79.md
+
+  - id: PLG-92
+    title: A control's `on.change` reaches the plugin with its value, not only its verb
+    status: done
+    kind: capability
+    projects: [panel, plugins]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [PLG-1, UI-8]
+    text: requirements/PLG-92.md
 
   - id: PLG-94
     title: lumilang-remote renders a server's LumiLang document full-screen over the broker, patches its state and sends its emits back
@@ -869,6 +1486,73 @@ requirements:
     depends_on: [PLG-1, UI-57, DEV-18, HW-18, MEA-1]
     text: requirements/PLG-102.md
 
+  - id: PLG-103
+    title: "Experimental: a Python app is a plugin pushed to a panel that announces `python`, listed in the store, and composed into no image"
+    status: next
+    kind: capability
+    projects: [plugins, panel]
+    repositories: [lumilang-android, lumilang-firmware]
+    depends_on: [PLG-102, PLG-46, PLG-49, PLG-47]
+    text: requirements/PLG-103.md
+
+  - id: PLG-104
+    title: A plugin reaches an I2C device only on a board-exposed bus and at addresses its manifest grants, through one C API
+    status: gap
+    kind: capability
+    projects: [plugins, panel]
+    repositories: [lumilang-android, lumilang-firmware]
+    depends_on: [HW-58, HW-48, PLG-12, PLG-38]
+    text: requirements/PLG-104.md
+
+  - id: PLG-109
+    title: A plugin, the control channel or the dev Python session scans for nearby BLE advertisers, passively unless it asks for an active scan, for a bounded time that always ends and says why
+    status: gap
+    kind: capability
+    projects: [plugins, panel]
+    repositories: [lumilang-android, lumilang-firmware]
+    depends_on: [PLG-21, PLG-13, DEV-49]
+    hypothesis: >-
+      NimBLE as an observer reports real advertisements on an esp32s3, an esp32c3 and an esp32p4 through its C6 (HW-189) within the scan's duration and ends it with DISC_COMPLETE; it links on all three. Passive and active scans have run on the Tab5 only, where an active scan got scan responses and names through the C6 on its 1.4.1 slave firmware; a chip's own controller is expected to do the same, and no esp32s3 or esp32c3 has scanned. QEMU has no BLE radio.
+    text: requirements/PLG-109.md
+
+  - id: PLG-110
+    title: A plugin, the control channel or the dev Python session connects to one granted BLE peripheral, discovers, reads, writes and subscribes over GATT, and every refusal and end says why
+    status: gap
+    kind: capability
+    projects: [plugins, panel]
+    repositories: [lumilang-android, lumilang-firmware]
+    depends_on: [PLG-109]
+    hypothesis: >-
+      NimBLE as a central connects to a real peripheral on an esp32s3 and an esp32c3, discovers its GATT database, reads, writes and delivers notifications through the same callbacks the mock radio drives; it links on esp32s3, esp32c3 and esp32p4 (no ESP32 class has the internal DRAM PLG-109's rule asks, display-fleet#3375), and no board has connected yet. QEMU has no BLE radio.
+    text: requirements/PLG-110.md
+
+  - id: PLG-120
+    title: A dev session's lumilang.set writes a string of up to 1 KB as JSON text, escaped, and the renderer draws it whole
+    status: next
+    kind: capability
+    projects: [plugins, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [PLG-102, DEV-49]
+    text: requirements/PLG-120.md
+
+  - id: PLG-124
+    title: "Experimental: a Python app whose manifest grants the network reaches it through lumilang.http, lumilang.ssdp and the streams, its blocking calls on a worker task"
+    status: next
+    kind: capability
+    projects: [plugins, panel]
+    repositories: [lumilang-android, lumilang-firmware]
+    depends_on: [PLG-103, PLG-121, DEV-49]
+    text: requirements/PLG-124.md
+
+  - id: PLG-125
+    title: "Experimental: the Sonos app is a store Python app that plays, pauses, skips, sets the volume and switches rooms on the Sleeve screen"
+    status: next
+    kind: capability
+    projects: [plugins, panel]
+    repositories: [lumilang-android, lumilang-firmware]
+    depends_on: [PLG-124, PLG-79]
+    text: requirements/PLG-125.md
+
   - id: PLG-126
     title: A store app travels and is stored as one FMT-14 bundle with its files deflated, and the panel joins them when it opens the app
     status: next
@@ -877,6 +1561,36 @@ requirements:
     repositories: [lumilang-firmware, display-fleet]
     depends_on: [FMT-14, FMT-31, PLG-103, PLG-107, SEC-21]
     text: requirements/PLG-126.md
+
+  - id: PLG-136
+    title: A failed MicroPython check stops the script or dev run that hit it, and the panel keeps running
+    status: next
+    kind: capability
+    projects: [plugins, panel]
+    repositories: [lumilang-android, lumilang-firmware]
+    depends_on: [PLG-102, DEV-49, PLG-135]
+    text: requirements/PLG-136.md
+
+  - id: PLG-151
+    title: Each named state source replaces only its own values, which a document reads as name.key
+    status: done
+    kind: capability
+    projects: [plugins, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [PLG-94, PLG-93, CAP-6]
+    text: requirements/PLG-151.md
+
+  - id: PLG-182
+    title: A document's script wakes the panel only when a handler is due or a frame is drawn
+    status: next
+    kind: capability
+    projects: [plugins, lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [PLG-102]
+    hypothesis: >-
+      A hidden Android panel running an every(1000) document spends less CPU than with the 33 ms Python timer, because
+      the pump now sleeps a second between wakes; inferred from the host counts, not yet measured on the emulator.
+    text: requirements/PLG-182.md
 
   - id: PRO-1
     title: Versioned handshake and capability manifest
@@ -1022,6 +1736,15 @@ requirements:
     issue: 13
     text: requirements/SEC-1.md
 
+  - id: SEC-2
+    title: Memory safety where the bytes come from outside
+    status: next
+    kind: constraint
+    projects: [panel, plugins]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [DEV-2, PLG-16]
+    text: requirements/SEC-2.md
+
   - id: SEC-3
     title: An agent acts through a panel only while somebody has said it may
     status: next
@@ -1104,6 +1827,15 @@ requirements:
     depends_on: [SEC-18, HA-80, HA-82, CLD-78]
     text: requirements/SEC-19.md
 
+  - id: SEC-20
+    title: The panel acts on its privileged verbs only from the screens it ships, never from a document that arrived
+    status: done
+    kind: constraint
+    projects: [panel, lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-3, SEC-2]
+    text: requirements/SEC-20.md
+
   - id: SEC-21
     title: A store reference and a bundle are trusted only through the hashes a document or an index pins, from allowed https hosts with bounded reads and every offset checked
     status: gap
@@ -1122,6 +1854,15 @@ requirements:
     depends_on: [SEC-2, CAP-1]
     text: requirements/SEC-22.md
 
+  - id: SEC-28
+    title: The renderer never uses memory a screen change has released
+    status: done
+    kind: constraint
+    projects: [panel, lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [SEC-2, SEC-22]
+    text: requirements/SEC-28.md
+
   - id: SEC-29
     title: Every surface that takes untrusted input is analysed, mitigated or accepted, and enforced, in a public document
     status: done
@@ -1139,6 +1880,15 @@ requirements:
     repositories: [lumilang-firmware, lumilang-engine]
     depends_on: [SEC-2, SEC-7]
     text: requirements/SEC-30.md
+
+  - id: SEC-32
+    title: A document or script from outside can neither write into nor cover the panel's own screens, nor receive what is typed there
+    status: done
+    kind: constraint
+    projects: [panel, lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [SEC-20, UI-162, UI-106, UI-57]
+    text: requirements/SEC-32.md
 
   - id: SRV-9
     title: A board is registered to one account under the id derived from its own key and a certificate for that key
@@ -1243,16 +1993,14 @@ requirements:
     depends_on: [SRV-36, SRV-38, SRV-61]
     text: requirements/SRV-62.md
 
-  - id: SRV-80
-    title: The setup service orders the stripe picture and the four full-screen colours, and works out the colour flags to flip from the four colours the person named
+  - id: SRV-65
+    title: The owner is asked the question that best splits the shortlist before the first drive step, and an answer reorders the candidates and never removes one except e-paper
     status: next
     kind: capability
-    projects: [server]
-    repositories: [lumilang-firmware, display-fleet]
-    depends_on: [SRV-36, HW-136]
-    hypothesis: |
-      The four named colours place a real board's colour fault; derived on synthetic rows only.
-    text: requirements/SRV-80.md
+    projects: [server, probe]
+    repositories: [lumilang-firmware, lumilang-tools]
+    depends_on: [SRV-38, SRV-62]
+    text: requirements/SRV-65.md
 
   - id: SRV-86
     title: The fleet API records every panel confirmation report, an install source and a key press included, and tells a first setup's code from a later change's key
@@ -1307,28 +2055,6 @@ requirements:
     depends_on: [SRV-28, SRV-34, SRV-36, SRV-38, HW-153]
     text: requirements/SRV-113.md
 
-  - id: SRV-114
-    title: A picture the person calls dark, blank, white or noise strikes that board for the session, and no colour flag is flipped for it
-    status: next
-    kind: constraint
-    projects: [server]
-    repositories: [lumilang-firmware, display-fleet]
-    depends_on: [SRV-80, SRV-85, SRV-110]
-    hypothesis: |
-      A lit backlight over an uninitialised panel (flat white or noise) means wrong board or pins, so the next board is offered; host tests and the simulated owner only, not seen on a board.
-    text: requirements/SRV-114.md
-
-  - id: SRV-115
-    title: A weak match, or a matcher and shortlist that name different boards, offers the next boards of the same chip, bus, panel size and controller family
-    status: next
-    kind: constraint
-    projects: [server]
-    repositories: [lumilang-firmware, display-fleet]
-    depends_on: [SRV-114, SRV-38]
-    hypothesis: |
-      When the matcher decides new, or its top board differs from the shortlist's, the owner's board is among the catalogue boards that share the offered one's chip, bus, size and controller family; host tests on the owner's recorded pin states only, not seen on a board.
-    text: requirements/SRV-115.md
-
   - id: SRV-116
     title: The service keeps one evidence report per board and run, refuses one that carries a secret, and answers nobody who asks for it
     status: next
@@ -1337,6 +2063,33 @@ requirements:
     repositories: [lumilang-firmware, display-fleet]
     depends_on: [SRV-31]
     text: requirements/SRV-116.md
+
+  - id: UI-1
+    title: Anything a finger touches follows the design guide
+    status: gap
+    kind: constraint
+    projects: [plugins, panel, lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [FMT-1]
+    text: requirements/UI-1.md
+
+  - id: UI-2
+    title: A screen can be tested by touching it
+    status: gap
+    kind: capability
+    projects: [plugins, panel, lumilang]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-1, CI-3]
+    text: requirements/UI-2.md
+
+  - id: UI-3
+    title: System gestures the panel always provides
+    status: done
+    kind: capability
+    projects: [panel, plugins, lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-1, PLG-9, DEV-9]
+    text: requirements/UI-3.md
 
   - id: UI-4
     title: The safe area, and what an app may claim back from it
@@ -1347,6 +2100,15 @@ requirements:
     depends_on: [UI-2, UI-3]
     text: requirements/UI-4.md
 
+  - id: UI-5
+    title: A view may scroll, and a checker can tell that from clipped
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-1, UI-2]
+    text: requirements/UI-5.md
+
   - id: UI-6
     title: The way out of an app belongs to the system, and an app never draws it
     status: done
@@ -1355,6 +2117,81 @@ requirements:
     repositories: [lumilang-engine, lumilang-firmware]
     depends_on: [UI-3, UI-4, PLG-9]
     text: requirements/UI-6.md
+
+  - id: UI-7
+    title: Lengths are millimetres, and a document says what happens when it does not fit
+    status: done
+    kind: capability
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-1, FMT-1]
+    text: requirements/UI-7.md
+
+  - id: UI-8
+    title: State shapes the tree — lists, conditional styles and layers, without coordinates
+    status: done
+    kind: capability
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [FMT-1, UI-6]
+    text: requirements/UI-8.md
+
+  - id: UI-9
+    title: Determinism comes from the tick, and motion is declared and classed
+    status: done
+    kind: constraint
+    projects: [lumilang, plugin-lab]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [PLG-21]
+    text: requirements/UI-9.md
+
+  - id: UI-11
+    title: Colour and type are a derived model, not a table
+    status: gap
+    kind: capability
+    projects: [lumilang, panel, plugins]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-1, UI-2, PLG-30]
+    issue: 31
+    text: requirements/UI-11.md
+
+  - id: UI-14
+    title: A document may not name a glyph the face it is drawn in does not carry
+    status: gap
+    kind: constraint
+    projects: [lumilang, panel, plugins]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-11]
+    issue: 31
+    text: requirements/UI-14.md
+
+  - id: UI-15
+    title: A list costs what its viewport shows, a condition what it shows, and the checks still grade the list
+    status: done
+    kind: capability
+    projects: [lumilang, panel, plugin-lab]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-2, UI-5, CAP-1, FMT-1]
+    issue: 52
+    text: requirements/UI-15.md
+
+  - id: UI-16
+    title: A document can state its column count, and the count holds at every geometry
+    status: done
+    kind: capability
+    projects: [lumilang, panel, plugin-lab]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-2, UI-12, CAP-1, FMT-1]
+    text: requirements/UI-16.md
+
+  - id: UI-19
+    title: A style class carries shape as well as look, and one stated cascade decides which value wins
+    status: done
+    kind: capability
+    projects: [lumilang, panel, plugins]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-8, UI-12, UI-16, CAP-1, FMT-1]
+    text: requirements/UI-19.md
 
   - id: UI-20
     title: LVGL is the renderer's dependency, not the panel's
@@ -1365,6 +2202,124 @@ requirements:
     depends_on: [FMT-1, CAP-1, UI-6, UI-10]
     text: requirements/UI-20.md
 
+  - id: UI-26
+    title: A document can style an arc, and an arc can hold children
+    status: done
+    kind: capability
+    projects: [lumilang, panel, plugins]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-8, UI-11, UI-19, CAP-1, FMT-1, FMT-2]
+    text: requirements/UI-26.md
+
+  - id: UI-27
+    title: A designer renders a static LumiLang document to a PNG without compiling anything
+    status: done
+    kind: capability
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [PLG-21, UI-11]
+    text: requirements/UI-27.md
+
+  - id: UI-28
+    title: A clock face's seconds arc moves continuously, not once a second
+    status: next
+    kind: capability
+    projects: [panel, plugins]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-24, UI-26]
+    text: requirements/UI-28.md
+
+  - id: UI-29
+    title: LumiLang gains a `line` node kind, shipped composed into a gauge/axis
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-26, UI-27, FMT-1, CAP-1]
+    text: requirements/UI-29.md
+
+  - id: UI-30
+    title: A `line` node's needle tip is a bound value, and sweeps continuously
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-28, UI-29]
+    text: requirements/UI-30.md
+
+  - id: UI-31
+    title: A `scale` node is a `shapes` group of repeats LumiLang writes for it, on one object of its own class
+    status: next
+    kind: capability
+    projects: [lumilang, panel, plugins]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-8, UI-19, UI-26, UI-28, CAP-1, FMT-1, FMT-2]
+    text: requirements/UI-31.md
+
+  - id: UI-32
+    title: A `line` node grows a tick ring
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-29, UI-30]
+    text: requirements/UI-32.md
+
+  - id: UI-35
+    title: Motion is a derived model by role and display class, not per-node timing
+    status: next
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-9, UI-11, UI-28]
+    text: requirements/UI-35.md
+
+  - id: UI-36
+    title: "`flow`: the first ambient kind, particles along a line whose speed and density are a bound magnitude"
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-9, UI-29, UI-35]
+    text: requirements/UI-36.md
+
+  - id: UI-37
+    title: "`route`: a line connects two elements by id and routes itself, on any display size"
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-29, UI-36]
+    text: requirements/UI-37.md
+
+  - id: UI-42
+    title: A per-item property may be computed by a small arithmetic expression
+    status: obsolete
+    kind: constraint
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [DEV-9]
+    superseded_by: UI-44
+    text: requirements/UI-42.md
+
+  - id: UI-43
+    title: A line's points may mix literal and generated vertices, closing into any polygon, with fill decoupled from stroke
+    status: done
+    kind: constraint
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-42, UI-29, UI-32]
+    text: requirements/UI-43.md
+
+  - id: UI-44
+    title: A compiled expression is right-sized on the heap, one owner, deduplicated across identical formulas
+    status: done
+    kind: constraint
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-42, UI-43]
+    text: requirements/UI-44.md
+
   - id: UI-46
     title: The colour derivation and the theme message are a dependency-free JavaScript library, held to theme.py's bytes
     status: done
@@ -1374,6 +2329,42 @@ requirements:
     depends_on: [UI-11, UI-61, FMT-9]
     text: requirements/UI-46.md
 
+  - id: UI-49
+    title: A binding may ease its own value with a named curve and duration; without `ease` it snaps
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-35, UI-41, UI-47]
+    text: requirements/UI-49.md
+
+  - id: UI-50
+    title: A polygon is a closed filled shape and a line an open stroke; a point may be polar, and a shape may rotate
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-43, UI-47, UI-49, UI-35]
+    text: requirements/UI-50.md
+
+  - id: UI-51
+    title: A repeat node expands its children N times in place; a widget may be placed at a position of its box
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-50, UI-41, UI-44, UI-49]
+    text: requirements/UI-51.md
+
+  - id: UI-52
+    title: A node may carry an inline style, a nameless class applied after its `class` classes
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-tools]
+    depends_on: [UI-19, WEB-12, WEB-13]
+    text: requirements/UI-52.md
+
   - id: UI-53
     title: A document may claim the back and home edge swipes as its own verbs; the pull-down never
     status: done
@@ -1382,6 +2373,69 @@ requirements:
     repositories: [lumilang-engine, lumilang-firmware]
     depends_on: [UI-3, UI-4]
     text: requirements/UI-53.md
+
+  - id: UI-54
+    title: Any node may carry a look per interaction state, and a tappable one with a pressed look gets the press motion
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-19, UI-52, UI-35, UI-11]
+    text: requirements/UI-54.md
+
+  - id: UI-55
+    title: A widget's position and size follow state without a rebuild, and may ease
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-41, UI-49, UI-51]
+    text: requirements/UI-55.md
+
+  - id: UI-56
+    title: Any node may be checked by state; a tap asks for the flip and the server sets it
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-54, DEV-3, PLG-92]
+    text: requirements/UI-56.md
+
+  - id: UI-57
+    title: A finger drags a value on the device - slider, XY pad, knob - and the server hears the snapped value on release
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-55, DEV-3, UI-4, PLG-92]
+    text: requirements/UI-57.md
+
+  - id: UI-58
+    title: A component is defined once and used many times, each instance's state keys, verbs and ids scoped by its id
+    status: open
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-51, UI-57, FMT-4, CAP-6]
+    text: requirements/UI-58.md
+
+  - id: UI-59
+    title: A `shapes` node draws many shapes as one widget, and only the shapes that changed repaint
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-50, UI-51, UI-55, UI-49, CAP-1]
+    text: requirements/UI-59.md
+
+  - id: UI-60
+    title: An `image` node draws a picture in the panel's own pixel format, tinted by a theme token, and one not yet there holds its place
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-11, CAP-1, CAP-6, SEC-2]
+    text: requirements/UI-60.md
 
   - id: UI-61
     title: The server sets a running panel's theme - seed, mode, per-token colours - and the panel grades them on its own glass
@@ -1401,6 +2455,52 @@ requirements:
     depends_on: [UI-14, UI-11, REG-7, SEC-6]
     text: requirements/UI-63.md
 
+  - id: UI-64
+    title: A small tappable node takes a press a finger's width around it, and overlapping grab areas go to the nearest centre
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-7, UI-57, UI-4]
+    text: requirements/UI-64.md
+
+  - id: UI-65
+    title: A tree dump flags clipping, off-screen placement, missing glyphs and a node's real grab area, for a verify-retry loop
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-27, UI-64, UI-57, UI-11]
+    text: requirements/UI-65.md
+
+  - id: UI-66
+    title: A node's looks hold while a condition does and move in and out; a tap, a hold or a change may play a one-shot motion
+    status: next
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-35, UI-49, UI-54]
+    issue: 4178
+    text: requirements/UI-66.md
+
+  - id: UI-68
+    title: A finger that turns a knob and leaves it keeps steering by its height, blended smoothly by distance, and never against itself
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-57]
+    text: requirements/UI-68.md
+
+  - id: UI-69
+    title: A component owns its styles, two components may each define `cell`, and a style used outside its owner is refused
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-58, FMT-5, WEB-12]
+    text: requirements/UI-69.md
+
   - id: UI-71
     title: Themes, faces and icons reach the engine through one documented interface, and the firmware ships them
     status: next
@@ -1410,6 +2510,28 @@ requirements:
     depends_on: [UI-70, UI-11, UI-63, FMT-4, DEV-18]
     text: requirements/UI-71.md
 
+  - id: UI-74
+    title: An instance costs its parameters and its own state, not its body
+    status: next
+    kind: budget
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-58, UI-69, CAP-1, CAP-2, MEA-1]
+    hypothesis: >-
+      Unmeasured: that an instance holding only its parameters and differing data (#3532), with `on`/`drag` on the group (#3499), builds a toggle x3 within 1.3x native at about 300 B heap. A shared compile was measured and does not (DEC-231: 1.44x, 718 B).
+    costs: {instance_source_bytes: 47, instance_resident_bytes: 153, pool_bytes_k50: 66160, expander_flash_os: 8024, expander_flash_og: 8102, measured_in: benchmarks/components-cost.yml}
+    text: requirements/UI-74.md
+
+  - id: UI-75
+    title: A repeat behaves the same for plain nodes and for instances, with one answer for its count
+    status: next
+    kind: constraint
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-51, UI-58, UI-74, UI-76]
+    costs: {resident_bytes_per_copy_instance: 153, resident_bytes_per_copy_plain: 0, measured_in: benchmarks/components-cost.yml}
+    text: requirements/UI-75.md
+
   - id: UI-76
     title: C and JS agree on components, and input neither can honour is refused, never drawn empty
     status: next
@@ -1418,6 +2540,15 @@ requirements:
     repositories: [lumilang-engine, lumilang-tools]
     depends_on: [UI-58, UI-69, UI-75, FMT-4]
     text: requirements/UI-76.md
+
+  - id: UI-79
+    title: Each source file holds one scope, and each rule about a component's scope lives in one of them
+    status: next
+    kind: constraint
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-58, UI-69, UI-75, UI-78]
+    text: requirements/UI-79.md
 
   - id: UI-82
     title: The server and MQTT address instance state as `<id>.<name>`, and reading it costs no more than a plain node's
@@ -1438,6 +2569,16 @@ requirements:
     depends_on: [UI-58, UI-77, FMT-4, CAP-6]
     text: requirements/UI-83.md
 
+  - id: UI-84
+    title: A document at rest costs the CPU it cost before its names were read through scopes
+    status: next
+    kind: constraint
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-58, UI-80, UI-82]
+    costs: {audio_mixer_idle_ir_per_s: 5748120, audio_mixer_rest_ir_per_s: 1503991, audio_mixer_sweep_ir_per_s: 21025966, audio_mixer_extra_live_heap_bytes: 2816, measured_in: benchmarks/idle-cost.yml}
+    text: requirements/UI-84.md
+
   - id: UI-85
     title: A document says where its icons come from, and lumilangcheck says what they cost the device's icon store before it is sent
     status: next
@@ -1446,6 +2587,15 @@ requirements:
     repositories: [lumilang-engine, lumilang-tools, lumilang-firmware]
     depends_on: [UI-70, UI-71, UI-60, UI-63, PLG-95, CAP-6]
     text: requirements/UI-85.md
+
+  - id: UI-88
+    title: A node's touch area may be a union of convex shapes, so a star is touchable everywhere inside it and a U is not its bounding rectangle
+    status: open
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-64, UI-57, UI-2, CAP-1]
+    text: requirements/UI-88.md
 
   - id: UI-89
     title: A document reads the firmware's global state it declares, read-only, and only what is declared is fed
@@ -1456,6 +2606,73 @@ requirements:
     depends_on: [DEV-7, HA-26]
     text: requirements/UI-89.md
 
+  - id: UI-90
+    title: A panel says how far its glass trails a drag, measured from the touch sample to the transfer that shows it
+    status: next
+    kind: capability
+    projects: [panel, plugins]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-17, UI-21, UI-57, HW-13, DEV-12, DEV-21]
+    text: requirements/UI-90.md
+
+  - id: UI-91
+    title: A finger held on a region writes panel-local state from the moment it lands until it lifts, and the release keeps, restores, clears, springs back or flings it
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-57, UI-64, UI-66, UI-88]
+    text: requirements/UI-91.md
+
+  - id: UI-92
+    title: A change repaints the pixels it changes rather than the boxes around them, and a measurement says how far apart the two are
+    status: gap
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-59, UI-15, MEA-3]
+    text: requirements/UI-92.md
+
+  - id: UI-93
+    title: A polygon fills in one pass by the area it covers, so its edges are soft and polygons that share an edge show no seam
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-50, UI-59]
+    text: requirements/UI-93.md
+
+  - id: UI-94
+    title: A surface marked `cache` is drawn once into PSRAM and blitted while nothing inside it changes
+    status: gap
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-59, CAP-6]
+    text: requirements/UI-94.md
+
+  - id: UI-96
+    title: A panel's frame holds only values its glass can show; every reduction is an explicit upstream decision
+    status: next
+    kind: constraint
+    projects: [panel, lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [HW-23, UI-11]
+    hypothesis: >-
+      The NM-EPD-420's launcher text broke ("C ock", "Pug ns") because LVGL's I1 blend cut 4 bpp glyph
+      edges at luminance 127 and dropped strokes narrower than a pixel; LVGL's own I1 render of main on
+      the host shows the same breaks. Unseen on glass.
+    text: requirements/UI-96.md
+
+  - id: UI-98
+    title: "A paged screen turns by a sideways drag anywhere that follows the finger, and a control that owns the drag keeps it"
+    status: next
+    kind: capability
+    projects: [panel, lumilang, ha]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-3]
+    text: requirements/UI-98.md
+
   - id: UI-100
     title: A LumiLang screen is fully operable by one to four keys, a direction pad or an encoder, under one rule set the board's declaration selects
     status: gap
@@ -1464,6 +2681,51 @@ requirements:
     repositories: [lumilang-engine, lumilang-firmware]
     depends_on: [HW-33, HW-42, UI-13, UI-101]
     text: requirements/UI-100.md
+
+  - id: UI-101
+    title: The focused node is visible on a 1-bit panel and on colour glass, and focus costs no refresh while no key is pressed
+    status: next
+    kind: constraint
+    projects: [panel, lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [HW-33, UI-11, UI-13]
+    text: requirements/UI-101.md
+
+  - id: UI-102
+    title: A palette e-paper frame holds only its inks, drawn whole, and anything else is counted
+    status: next
+    kind: constraint
+    projects: [panel, lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-96, UI-97, HW-46]
+    text: requirements/UI-102.md
+
+  - id: UI-103
+    title: The hit-shape arithmetic is one rule in C, Python and JavaScript, tied by a golden file the C generates
+    status: next
+    kind: constraint
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-88]
+    text: requirements/UI-103.md
+
+  - id: UI-104
+    title: A shapes group with a camera is a 3D scene the panel projects, culls, shades, sorts and presses itself
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-59, UI-93, UI-88, UI-57, UI-94]
+    text: requirements/UI-104.md
+
+  - id: UI-106
+    title: A text field opens the panel's own keyboard, in the device's language, and enter reports the text once, a secret never echoed
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-100, UI-57, SEC-7]
+    text: requirements/UI-106.md
 
   - id: UI-111
     title: System back dismisses the topmost tap-outside layer as a tap on its scrim, and leaves any other to the app
@@ -1483,6 +2745,27 @@ requirements:
     depends_on: [UI-64, UI-57, WEB-10]
     text: requirements/UI-113.md
 
+  - id: UI-118
+    title: A display test screen, opened from the settings, shows tearing, shift, crop, mirroring, colour order, inversion, ghosting and backlight faults, and one input leaves it
+    status: next
+    kind: capability
+    projects: [panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-3, UI-18, UI-33, UI-116, HW-18, HW-54, HW-73, HW-163]
+    hypothesis: >-
+      A moving bar over a still 1 px frame, an eight-colour row and a letter F make the faults a person reports in words (tears, shifted, wrong colours, mirrored) visible as one picture each; from the Smart 86 Box and Guition 4848 analyses and host renders only, no glass has shown it. The pool figures are estimates until measured.
+    text: requirements/UI-118.md
+
+  - id: UI-124
+    title: LumiLang draws its arc, bar, slider, toggle, button and image on one native object base and its scale as a repeat, and the image links no LVGL widget and no default theme
+    status: next
+    kind: budget
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-20, UI-26, UI-31, UI-33, UI-57, CAP-1, CAP-7, CAP-8]
+    issue: 887
+    text: requirements/UI-124.md
+
   - id: UI-125
     title: A document reads the panel's battery as five global keys, fed only when declared and moved only by a step
     status: next
@@ -1491,6 +2774,51 @@ requirements:
     repositories: [lumilang-engine, lumilang-firmware]
     depends_on: [UI-89, PWR-8]
     text: requirements/UI-125.md
+
+  - id: UI-127
+    title: Two dirty areas are drawn as one when their union costs less than both, priced by the board's own band and pixel
+    status: done
+    kind: capability
+    projects: [panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-92, HW-15]
+    text: requirements/UI-127.md
+
+  - id: UI-132
+    title: A label's text can join literal words and values read from state, so a time or a count reads as one line
+    status: next
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-7, UI-41, UI-57, UI-59, CAP-1]
+    text: requirements/UI-132.md
+
+  - id: UI-133
+    title: An expression's "||" and "&&" return one of their operands, so a value or its fallback is one operator
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-44]
+    text: requirements/UI-133.md
+
+  - id: UI-134
+    title: A node's fill may be painted from its place, by ramps, dither, grain and generated lines, in one kernel of LumiLang's rasteriser
+    status: next
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-tools]
+    depends_on: [UI-40, UI-93, UI-94]
+    text: requirements/UI-134.md
+
+  - id: UI-137
+    title: A node may cast a soft shadow or glow outside its box, drawn from its own shape in one distance kernel of LumiLang's rasteriser
+    status: next
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-40, UI-93, UI-94, UI-134, UI-59]
+    text: requirements/UI-137.md
 
   - id: UI-139
     title: A unit on a key that takes none is refused by lumilangcheck, and the renderer reads that value as 0, counted and logged
@@ -1501,6 +2829,15 @@ requirements:
     depends_on: [UI-51]
     text: requirements/UI-139.md
 
+  - id: UI-141
+    title: A slider or arc binds one local key that the finger writes
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-57, UI-124]
+    text: requirements/UI-141.md
+
   - id: UI-142
     title: A state value of another kind than the place that reads it is refused by lumilangcheck, and the renderer reads that place's default, counted and logged
     status: done
@@ -1509,6 +2846,16 @@ requirements:
     repositories: [lumilang-engine, lumilang-tools]
     depends_on: [UI-139, UI-41]
     text: requirements/UI-142.md
+
+  - id: UI-157
+    title: A records-only build of LumiLang draws a document whole from its node records or refuses it, counted
+    status: gap
+    kind: constraint
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-27]
+    issue: 4076
+    text: requirements/UI-157.md
 
   - id: UI-162
     title: The panel's own parts are LumiLang documents in layers LumiLang keeps, reached only through lumilang/include
@@ -1528,6 +2875,143 @@ requirements:
     depends_on: [UI-89, UI-125]
     text: requirements/UI-164.md
 
+  - id: UI-165
+    title: A change to how LumiLang moves can be shown to leave the frames of its moving documents as they were
+    status: done
+    kind: capability
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-27, UI-156]
+    issue: 4145
+    text: requirements/UI-165.md
+
+  - id: UI-166
+    title: A built-in button or slider and a node's transition-property move through the same look engine as the node's while looks
+    status: next
+    kind: capability
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-35, UI-66, UI-165]
+    issue: 4145
+    text: requirements/UI-166.md
+
+  - id: UI-174
+    title: A build may drop LVGL's image and header caches beside LumiLang's own
+    status: next
+    kind: constraint
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-180, CI-53]
+    text: requirements/UI-174.md
+
+  - id: UI-181
+    title: The polygon and path rasteriser holds no state two draw units share
+    status: done
+    kind: constraint
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-59, UI-93]
+    text: requirements/UI-181.md
+
+  - id: UI-197
+    title: A button's press delivers tap, hold and repeat in one stated order, and a press taken away delivers none
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-57, UI-108, UI-196]
+    text: requirements/UI-197.md
+
+  - id: UI-198
+    title: A scrolling node may ask for an elastic end and a coasting flick, and an image without the option is unchanged
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-tools]
+    depends_on: [UI-5, UI-7]
+    text: requirements/UI-198.md
+
+  - id: UI-205
+    title: Edges are drawn exact; a panel may draw moving edges coarse, a wallpaper, lock or dream surface never does
+    status: next
+    kind: capability
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-93, UI-104]
+    text: requirements/UI-205.md
+
+  - id: UI-207
+    title: A list may be pulled down past its start to ask the server for a refresh, once per pull
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [UI-198, FMT-16]
+    text: requirements/UI-207.md
+
+  - id: WEB-8
+    title: The LumiLang site is a manual - every example renders live and edits against the real schema
+    status: done
+    kind: capability
+    projects: [lumilang]
+    repositories: [lumilang-firmware, lumilang-tools]
+    depends_on: [WEB-7, FMT-1]
+    text: requirements/WEB-8.md
+
+  - id: WEB-12
+    title: One LumiLang language server gives diagnostics, completion and hover in the docs editor and in desktop editors
+    status: done
+    kind: capability
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [WEB-8, FMT-1]
+    text: requirements/WEB-12.md
+
+  - id: WEB-13
+    title: A LumiLang document has an HTML-like XML form that converts to LumiLang JSON and back, with every JSON value mapped to its XML span
+    status: done
+    kind: capability
+    projects: [lumilang]
+    repositories: [lumilang-firmware, lumilang-tools]
+    depends_on: [FMT-1, WEB-12]
+    text: requirements/WEB-13.md
+
+  - id: WEB-14
+    title: A LumiLang document, XML or JSON, has one formatter that lays it out without changing what it means
+    status: done
+    kind: capability
+    projects: [lumilang]
+    repositories: [lumilang-firmware, lumilang-tools]
+    depends_on: [WEB-12, WEB-13]
+    text: requirements/WEB-14.md
+
+  - id: WEB-15
+    title: The LumiLang tools are npm packages, and LumiLang reaches them only by package name
+    status: done
+    kind: constraint
+    projects: [lumilang]
+    repositories: [lumilang-firmware, lumilang-tools]
+    depends_on: [WEB-12, WEB-13, WEB-14, FMT-4]
+    text: requirements/WEB-15.md
+
+  - id: WEB-17
+    title: A browser is a panel - the firmware's renderer, announced, sent documents and tapped as glass is
+    status: next
+    kind: capability
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [WEB-7, WEB-10, DEV-18]
+    text: requirements/WEB-17.md
+
+  - id: WEB-18
+    title: The virtual panel ships as one artefact per firmware build, and names what it bundles
+    status: next
+    kind: capability
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [WEB-17, SEC-6]
+    text: requirements/WEB-18.md
+
   - id: WEB-19
     title: Embedded in the web app, the install page registers the board at flash time; standalone it works as before
     status: next
@@ -1536,6 +3020,24 @@ requirements:
     repositories: [lumilang-firmware, display-fleet]
     depends_on: [WEB-16, SRV-9]
     text: requirements/WEB-19.md
+
+  - id: WEB-20
+    title: The docs site draws every screen at 2x pixels behind a switch that is off unless a reader turns it on
+    status: done
+    kind: capability
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [WEB-8, WEB-10, MEA-3]
+    text: requirements/WEB-20.md
+
+  - id: WEB-22
+    title: An internal build tells a browser or emulator test where every touch surface is; nothing published carries it
+    status: done
+    kind: capability
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [WEB-9, UI-88, UI-65]
+    text: requirements/WEB-22.md
 
   - id: WEB-33
     title: "The install page lists boards only from the fleet API and takes a board's setup line from it, one request, and says so when the API is down"

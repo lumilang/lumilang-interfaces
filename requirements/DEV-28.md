@@ -6,7 +6,7 @@ On 2026-10-08 the owner asked what general information the panel reports over MQ
 
 ## accepts
 
-- Every connect publishes, retained at QoS 1, `disp/<id>/up/device`: one JSON object, `"v":1`, after the announce and before `online`, built on the UI task (`panel/main/device_info.c`, filled by `ctrl_channel.c`'s `ctrl_device`).
+- Every connect publishes, retained at QoS 1, `disp/<id>/up/device`: one JSON object, `"v":1`, after the announce and before `online`, built on the UI task (`panel/main/device_info.c`, filled by `ctrl_channel.c`'s `ctrl_device()`).
 - Sections `board` (stored id; absent on the fallback), `cfg` (`serial` a setup line, `page` the page's NVS image, `mqtt`, `stored` = the probe or an older image, `fallback`, `bench`), `chip` (`target`, `rev`, `cores`, `mhz`, `idf`) and `backlight` = `none|switch|pwm`
 - `mem`: `flash_kb` from the flash chip's JEDEC id, `psram_kb` and `psram` = `octal|hex|quad|none` from the PSRAM that initialised, `emb` from the eFuse package bits, `pool_kb` the UI pool (LVGL's); `touch`: `ctrl`, `kind` and `points` for a controller this tree knows, absent with no touch bus
 - `display` identity: `ctrl`, `bus` = `spi|i80|rgb|dsi|virtual`, `w`, `h`, `render` = LVGL's format, `wire` = what the controller is sent, `bits` on the glass, the flags `bgr swap invert swap_xy mirror_x mirror_y` present only when set, `shape`, `inset`

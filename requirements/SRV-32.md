@@ -8,7 +8,7 @@ The matcher learns only from what it got wrong or could not name. Those sessions
 
 - the maintainers' listener lists, oldest first, every undecided session whose matcher decision was not `match`, whose outcome picked or imported another board than the best, or whose setup failed, with its reasons, candidates, the person's outcome and proof, and its age; the public listener answers 404
 - a decision is `assign`, `new-board` or `reject`; `assign` and `new-board` store the board id, its name and its setup line (panel_setup.c fields with `id=` and `bus=`, never `mac=`), `reject` stores none
-- an `assign` becomes an approved pending confirmation that reaches the library only through `promote`, never by rewriting the library
+- an `assign` becomes an approved pending confirmation that reaches the library only through `promote()`, never by rewriting the library
 - one decision per session, logged without naming a person, and kept with the session (SRV-43)
 
 ## note

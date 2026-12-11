@@ -17,6 +17,6 @@ vote, not a verdict.
 
 ## note
 
-Scoring and promotion are probe/FINGERPRINT.md §5.5; the package's promote is the one implementation.
+Scoring and promotion are probe/FINGERPRINT.md §5.5; the package's promote() is the one implementation.
 Amended 2026-11-14: the panel draws no QR code any more (HW-39), so a setup kept on the glass counts where a scan
-did. Not built yet: the package's promote and the service still count only QR scans.
+did. Not built yet: the package's promote() and the service still count only QR scans.

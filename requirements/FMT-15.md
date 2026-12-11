@@ -11,7 +11,7 @@ On 2026-10-13 the owner observed that random access into the deflated archive co
 - `lumilang/engine/lumilazy.c` loads such a bundle: with `lazy` off every screen at once, with it on only the screens a build reaches, joined when a build reaches them and adopted keeping the panel's local state, the least recently reached dropped past a byte budget
 - a piece that cannot be read, decoded or parsed is counted, logged once and left out; its screen shows the screen node with no children and the rest is unchanged
 - `lumilang/test_lazy.py` draws every screen of three multi-page examples, reached by taps, identically from the document, the bundle joined whole, a screen at a time and a screen at a time with a 1-byte budget; and a broken piece as above
-- an esp-idf image builds with `LUMILANG_LAZY=0`: the reach hook, its two helpers and their state are not linked, `lumilang_reach_hook` is empty, and a host render harness built with it draws every tracked document as the default build does (`tools/corpus_parity.py`); the host, `lumilazy.c` and `lumilang/test_lazy.py` keep `LUMILANG_LAZY=1`
+- an esp-idf image builds with `LUMILANG_LAZY=0`: the reach hook, its two helpers and their state are not linked, `lumilang_reach_hook()` is empty, and a host render harness built with it draws every tracked document as the default build does (`tools/corpus_parity.py`); the host, `lumilazy.c` and `lumilang/test_lazy.py` keep `LUMILANG_LAZY=1`
 - `research/lumilang-bundles-2026-10/lazy` measures load, navigation and memory on QEMU esp32s3 with PSRAM and esp32c3 without (MEA-1)
 
 ## note

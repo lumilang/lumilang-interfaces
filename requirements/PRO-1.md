@@ -15,7 +15,7 @@ geometry, verbs and limits; the server composes for what it is told.
 ## note
 
 `ui-client/` was deleted on 2026-09-04 and this entry's only marker — the
-`send_hello` that opened the reference client's session — went with it.
+`send_hello()` that opened the reference client's session — went with it.
 
 Panel sends no first message. It reads a manifest rather than announcing
 one: `panel_ota.c` fetches the published manifest hourly and

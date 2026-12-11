@@ -25,4 +25,4 @@ capped by a literal or by the device. A checker can then decide a document witho
 ## note
 
 The engine wires `set` for tap, hold and repeat only, so a watched change cannot write today; a guard in
-`set_write` lands with the first trigger that could reach it outside an input.
+`set_write()` lands with the first trigger that could reach it outside an input.
