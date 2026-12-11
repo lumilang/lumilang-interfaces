@@ -1,0 +1,1556 @@
+# The interfaces several LumiLang repositories keep together, and the register rules every one follows.
+# Code carries `@req <ID>` markers back to an entry here or in lumilang-interfaces, the shared
+# register pinned as a submodule; `python3 tools/reqtrace.py check` enforces both directions.
+# Fields and vocabulary: requirements/FIELDS.md.
+#
+# Entries follow `requirements:`, sorted by id, one key order, lists on one line,
+# a blank line apart: `python3 tools/register_format.py write` restores that and
+# `python3 tools/reqsplit.py apply` does it for a new entry (REG-1).
+
+meta:
+  project: lumilang-interfaces
+  stage: proof of concept
+
+# Every project and the repository that holds its own requirements and code.
+
+projects:
+
+  probe:
+    repository: lumilang-firmware
+    is: board identification firmware, and the browser flashing page it feeds.
+        The flasher belongs to the probe rather than being a project of its
+        own - it exists to get the probe onto a board and to render what the
+        probe asked.
+    code: probe/, boards/, components/board_io/, tools/boardgen.py, tools/mksite.py,
+          tools/test_boards.py, tools/test_page.js, tools/pageharness.js
+    ships: yes - the probe is firmware flashed onto a board, and the page it
+           feeds is served to whoever is bringing that board up. The tools/
+           files named above generate those two things and are not themselves
+           shipped; which of this project's trees ship is in `trees:` below.
+
+  panel:
+    repository: lumilang-firmware
+    is: >
+      the application a board runs in service, once the probe has identified
+      it. The final firmware, and the only one: plugin-host/ held a claim on
+      the same role until dc3b0cdd merged it here, and the remains of that
+      project were deleted on 2026-09-04. A panel requirement lands here.
+      Its chain loader (loader/, OTA-11) is a second, small image of the same project.
+    code: panel/, loader/, components/board_io/
+    ships: yes - this is the image a board runs in service. It is the product.
+
+  plugins:
+    repository: lumilang-firmware
+    is: the format, the composer, the capabilities and the plugins
+        themselves. The application a composed set is built into is panel/,
+        which belongs to the panel project; plugc.py composes into it.
+    code: plugin/
+    ships: yes - a composed set is linked into the image under PLG-1, so the
+           plugins, the capabilities and the generated table all reach a
+           board.
+
+  lumilang:
+    repository: lumilang-engine
+    is: the panel description format this project owns, and the validator that
+        refuses a bad document before it is sent.
+    code: lumilang/, lumilang-tools/
+    ships: >
+      yes - the format is what a panel is described in and what a server
+      sends, so it reaches a user through every document rendered. It is
+      a product in its own right: owned and specified here, independently
+      of the renderer, which lives in lumilang/engine/lumilang.c.
+
+  server:
+    repository: display-fleet
+    is: the fleet server - the fleet API (accounts, device registry and
+        tokens, documents; SRV-8..SRV-12) and the relay role that composes
+        screens and drives several panels.
+    code: lumilang-fleet-api/
+    ships: yes - the account service in lumilang-fleet-api, pinned here as a
+           submodule and traced like lumilang-ha; display-fleet-app
+           keeps web/, relay/, shells/.
+
+  ha:
+    repository: lumilang-ha
+    is: the Home Assistant integration (OWNER/lumilang-ha) -
+        the compiler that turns HA entities into LumiLang documents, the screen
+        editor and onboarding, and what drives a panel on HA.
+    code: lumilang-ha/
+    note: a submodule pinned here for reachability only; the code is built,
+          tested and released in its own repository. Its `@req` markers
+          trace here from the checked-out pin (reqtrace SCAN_DIRS).
+    ships: yes - it is installed into a user's Home Assistant.
+
+  app:
+    repository: lumilang-android
+    is: the web app and its Android and iOS shells - accounts, a user's
+        screens, components and boards, managing and flashing devices - as
+        one TypeScript client (APP-1). The fleet API it calls is server's.
+    code: none in this repository - display-fleet-app (web/, shells/)
+    ships: yes - served at the app origin and packaged as the Android and
+           iOS apps.
+
+  esp32-lab:
+    repository: private-requirements
+    is: the QEMU emulator lab - build, boot, screenshot and drive a firmware
+        headlessly, with a display and a network.
+    code: k8s/esp32-lab/, panel/tools/espsim.py, .claude/skills/esp32-sim/
+    ships: no - it builds, boots, screenshots and drives a firmware. Nothing
+           in it is on a board or served to anyone.
+
+  plugin-lab:
+    repository: private-requirements
+    is: a container in which a plugin gets written, tested against recorded
+        traffic and handed on. Distinct from esp32-lab - that one runs a
+        firmware, this one develops a plugin, and the difference is a
+        toolchain.
+    code: plugin-labs/
+    ships: no - a plugin is written in it. The plugin ships; the room it was
+           written in does not.
+
+  netscout:
+    repository: private-requirements
+    is: the host-side network tooling and the MCP server that reaches a
+        customer's network through a panel.
+    code: netscout/, mcp/
+    ships: no - host-side. These run on somebody's machine beside a panel,
+           never on it. plugin/plugins/net-scan carries the scope model that
+           was ported *from* netscout under `provenance.derived_from`, and
+           that copy is the one that ships.
+
+# The trees. Every top-level directory in this repository, and whether what
+# is in it ships.
+#
+# `projects:` above says what each codebase is for. It cannot say what
+# reaches a board or a user, because a directory is not a project: tools/ is
+# four projects' code and none of it ships, plugin-host/ sat inside a project
+# that does ship and was itself residue (deleted 2026-09-04), and boards/
+# ships by being generated into two other things. So "what do we ship?" had
+# no answer here,
+# and twenty-two top-level directories had accreted to the point where an
+# experiment and a product looked the same from outside.
+#
+# One entry per top-level directory, in exactly one classification:
+#
+#   ships      it goes onto a board, or it is served to a user - including by
+#              being generated into something that does
+#   supports   it is needed to build, test, measure or operate what ships,
+#              and is never itself shipped
+#   neither    not shipped and not needed to ship: an experiment kept on
+#              purpose, or residue nobody has removed yet
+#   unclear    the evidence does not settle it. An admitted gap, not a
+#              default - a wrong `supports` on something dead, or a wrong
+#              `ships` on an experiment, is worse than an open question,
+#              because both read as settled.
+#
+# Fields:
+#
+#   classification  one of the four above. Required.
+#   project         the projects above whose code this is, or `none` for
+#                   something no single project owns. Required, and every
+#                   name must resolve.
+#   why             the evidence - what builds it, what references it, what
+#                   it ends up inside. Required, because a classification
+#                   with nothing behind it is a label rather than a claim.
+#   retire          `neither` only, and required there: what has to happen
+#                   before it can go, or `keep` for something held on
+#                   purpose. Without it `neither` becomes a parking bay and
+#                   the difference between an experiment and residue is lost.
+#   open            optional; a question about this entry nobody has settled.
+#                   `treecheck check` lists these and does not fail on them,
+#                   the way `reqtrace check` lists an unobserved hypothesis.
+#
+# `tools/treecheck.py` holds the tree to this block, and the point of it is
+# the failure: a top-level directory nobody has classified fails the check,
+# so a new stray tree costs an edit here and therefore an admission in a
+# diff. That is plugin/test/test_boundaries.py's argument one level up - an
+# architecture that is only written down is an intention. @req REG-2
+
+# The repositories an interface may name in `repositories:`: each one's code must trace the
+# entry while it is done or gap. display-fleet keeps the parts not yet extracted.
+
+repositories:
+  lumilang-interfaces:
+    is: this shared register and the register tools every repository runs
+  lumilang-firmware:
+    is: the panel, plugins and probe firmware, the flashing page and the board data
+  lumilang-engine:
+    is: the LumiLang language and its renderer
+  lumilang-tools:
+    is: the checker, language server, formats, icons and board matcher
+  lumilang-ha:
+    is: the Home Assistant integration
+  lumilang-android:
+    is: the Android app
+  display-fleet:
+    is: the fleet server, web app and MCP server, until each is extracted
+
+requirements:
+
+  - id: APP-8
+    title: "The Home Assistant integration, the web app and the mobile apps are translatable, and their translations are tested"
+    status: next
+    kind: constraint
+    projects: [app, ha, server]
+    repositories: [lumilang-ha, lumilang-android, display-fleet]
+    depends_on: [APP-1, CLD-60]
+    text: requirements/APP-8.md
+
+  - id: CAP-4
+    title: lumilangcheck refuses a document the device's own parser would refuse
+    status: done
+    kind: constraint
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine]
+    depends_on: [CAP-1, FMT-2]
+    text: requirements/CAP-4.md
+
+  - id: CAP-6
+    title: A document that arrives in pieces is parsed in pieces; no copy of its text exists
+    status: done
+    kind: constraint
+    projects: [lumilang, panel, plugins]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [CAP-5, SEC-7]
+    text: requirements/CAP-6.md
+
+  - id: CLD-3
+    title: "A Home Assistant user proves their instance and gets an account"
+    status: next
+    kind: capability
+    projects: [server, ha]
+    repositories: [lumilang-ha, display-fleet]
+    depends_on: [HA-19]
+    text: requirements/CLD-3.md
+
+  - id: CLD-63
+    title: "A store item is one of six kinds, and each version declares what it needs, so a panel and Home Assistant see whether it fits before anything is installed"
+    status: next
+    kind: capability
+    projects: [server, ha]
+    repositories: [lumilang-ha, display-fleet]
+    depends_on: [CLD-56, CLD-51, SRV-10]
+    text: requirements/CLD-63.md
+
+  - id: CLD-77
+    title: "The cloud and Home Assistant talk by calls over a secure connection that Home Assistant opens, and the cloud stores and logs nothing Home Assistant tells it"
+    status: next
+    kind: constraint
+    projects: [server, ha]
+    repositories: [lumilang-ha, display-fleet]
+    depends_on: [SEC-1, HA-42]
+    text: requirements/CLD-77.md
+
+  - id: CLD-79
+    title: "The temporary pre-authenticated link is an interim workaround that a proper account sign-in replaces without changing anything else"
+    status: next
+    kind: constraint
+    projects: [server, ha]
+    repositories: [lumilang-ha, display-fleet]
+    depends_on: [SRV-24]
+    provisional:
+      phase: production
+      when: >
+        the account sign-in for the MCP (SRV-24) lands
+      release: reconsider
+      revisit: >
+        whether the link is removed or stays only for a quick start, what
+        its lifetimes become, and whether a claim by an account moves the
+        scratchpad into the account instead of deleting it. The anonymous
+        owner is a deliberate lever: removing it pushes people to register
+    text: requirements/CLD-79.md
+
+  - id: CLD-80
+    title: "A chat gives an anonymous session a claim address, and a person redeems it in Home Assistant to take the pad over"
+    status: next
+    kind: capability
+    projects: [server, ha]
+    repositories: [lumilang-ha, display-fleet]
+    depends_on: [CLD-74, HA-82]
+    provisional:
+      when: >
+        the account sign-in for the MCP (SRV-24) is live and registering is
+        the default path
+      release: reconsider
+      revisit: >
+        a deliberate lever: removing the anonymous claim address pushes people
+        to register; claiming into an account stays
+    text: requirements/CLD-80.md
+
+  - id: CLD-81
+    title: "One allow-list file names every field a record, scan or session event may carry, and four tests keep it"
+    status: next
+    kind: constraint
+    projects: [server, probe, panel, ha]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [CLD-75, HW-34]
+    text: requirements/CLD-81.md
+
+  - id: DEV-18
+    title: A panel announces itself on the broker, and its presence is a retained status backed by a last will
+    status: done
+    kind: capability
+    projects: [plugins]
+    repositories: [lumilang-firmware, lumilang-android]
+    depends_on: [DEV-11, DEV-13, PLG-93, PLG-94, UI-57, UI-60, UI-61, UI-63]
+    issue: 975
+    text: requirements/DEV-18.md
+
+  - id: DEV-28
+    title: A panel says what it is made of on a retained up/device, apart from what changes while it runs
+    status: next
+    kind: capability
+    projects: [panel, plugins]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [DEV-18, DEV-25, DEV-12, HW-11]
+    text: requirements/DEV-28.md
+
+  - id: DEV-32
+    title: A panel whose board file declares a temperature and humidity sensor reads it every minute and publishes it on up/env
+    status: next
+    kind: capability
+    projects: [panel, plugins]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [HW-47, DEV-12, UI-90]
+    text: requirements/DEV-32.md
+
+  - id: DEV-38
+    title: A panel announces its power state and battery on retained topics, and Home Assistant says what its screen is on one
+    status: next
+    kind: capability
+    projects: [panel, ha]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [DEV-12, PRO-7]
+    text: requirements/DEV-38.md
+
+  - id: DEV-40
+    title: A panel's session name and every topic it uses are its ident id, never the account it logs in as
+    status: next
+    kind: constraint
+    projects: [panel, plugins]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [DEV-35, DEV-39, SEC-10]
+    text: requirements/DEV-40.md
+
+  - id: DEV-47
+    title: Home Assistant reads and sets a panel's backlight level over up/brightness and dn/brightness, and the announce says whether the panel dims
+    status: next
+    kind: capability
+    projects: [panel, plugins]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [DEV-18, UI-120, HW-180]
+    text: requirements/DEV-47.md
+
+  - id: DOC-1
+    title: A committed document is corrected in the same change that makes it wrong
+    status: next
+    kind: constraint
+    projects: all
+    repositories: []
+    text: requirements/DOC-1.md
+
+  - id: FMT-1
+    title: LumiLang — the panel description format
+    status: done
+    kind: constraint
+    projects: [lumilang, panel, plugins, server]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [LIC-1]
+    costs: {doc_bytes: 1706, gzip_bytes: 553, build_ms_320: 31.5, build_ms_800: 36.3, flash_vs_lvgl_xml: -92240}
+    text: requirements/FMT-1.md
+
+  - id: FMT-2
+    title: A lumilang document stays something a person can read and write by hand
+    status: done
+    kind: constraint
+    projects: [lumilang, panel, plugins, server]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [FMT-1]
+    text: requirements/FMT-2.md
+
+  - id: FMT-3
+    title: A lumilang change proven on one document is not yet a permanent one
+    status: next
+    kind: constraint
+    projects: [lumilang, panel, plugins, server]
+    repositories: [lumilang-engine, lumilang-firmware, display-fleet]
+    depends_on: [FMT-1, FMT-2]
+    text: requirements/FMT-3.md
+
+  - id: FMT-4
+    title: LumiLang's vocabulary is one kebab-case word list the schema and the firmware are held to
+    status: done
+    kind: constraint
+    projects: [lumilang, panel, plugins, server]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [FMT-1, FMT-2]
+    text: requirements/FMT-4.md
+
+  - id: FMT-5
+    title: A document uses a versioned component library by id, and resolves to the document written out
+    status: next
+    kind: capability
+    projects: [lumilang, server]
+    repositories: [lumilang-engine, lumilang-tools, display-fleet]
+    depends_on: [UI-58, FMT-4, DEV-6]
+    text: requirements/FMT-5.md
+
+  - id: FMT-6
+    title: A `_` member in a lumilang document is a note, ignored by every reader and never reported
+    status: done
+    kind: constraint
+    projects: [lumilang, panel, server]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [FMT-2, FMT-4]
+    text: requirements/FMT-6.md
+
+  - id: FMT-7
+    title: "A node's `when` can name a display class, so pure scenery is hidden on a 1-bit panel and the checker and the renderer both honour it"
+    status: open
+    kind: capability
+    projects: [lumilang, panel, server]
+    repositories: [lumilang-engine, lumilang-tools]
+    depends_on: [FMT-1, FMT-3, CAP-1]
+    text: requirements/FMT-7.md
+
+  - id: FMT-8
+    title: LumiLang names theme tokens; it defines no palette, the firmware's theme contract says which tokens exist
+    status: next
+    kind: constraint
+    projects: [lumilang, panel, server]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [FMT-1, FMT-4, UI-11]
+    issue: 1440
+    text: requirements/FMT-8.md
+
+  - id: FMT-9
+    title: A firmware publishes a versioned theme contract, and the panel is held to the one it publishes
+    status: next
+    kind: capability
+    projects: [lumilang, panel, server]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [FMT-8, UI-11, UI-61]
+    issue: 1440
+    text: requirements/FMT-9.md
+
+  - id: FMT-12
+    title: The LumiLang engine builds with no platform or panel header on its include path, and integrations reach it only through lumilang/include
+    status: next
+    kind: constraint
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-20]
+    text: requirements/FMT-12.md
+
+  - id: FMT-13
+    title: A document names a store version by item, version number and content hash, and the toolchain resolves it before anything is checked or sent
+    status: done
+    kind: capability
+    projects: [lumilang, server, ha]
+    repositories: [lumilang-tools, display-fleet]
+    depends_on: [FMT-5, DEV-6, CLD-69, SEC-21]
+    text: requirements/FMT-13.md
+
+  - id: FMT-14
+    title: One read-only bundle per deploy holds the resolved document, its states, bindings and pictures, found by name and read in place
+    status: done
+    kind: capability
+    projects: [lumilang, panel, server]
+    repositories: [lumilang-engine, lumilang-firmware, display-fleet]
+    depends_on: [FMT-13, CLD-69, PLG-43, SEC-21]
+    text: requirements/FMT-14.md
+
+  - id: FMT-15
+    title: A document with a screen set is packed as a head and a piece per screen, and a panel reads and builds only the screens shown
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [FMT-14, UI-15]
+    text: requirements/FMT-15.md
+
+  - id: FMT-16
+    title: A LumiLang document never computes on its own; only an input runs an action, and an action reads the state from before it
+    status: next
+    kind: constraint
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [FMT-1, UI-57]
+    text: requirements/FMT-16.md
+
+  - id: FMT-24
+    title: Every key lumilangcheck accepts on a node kind is one the renderer reads there, measured on the renderer
+    status: done
+    kind: constraint
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-tools]
+    depends_on: [FMT-1, FMT-22]
+    text: requirements/FMT-24.md
+
+  - id: FMT-25
+    title: Language words are kebab-case everywhere, and the checker moves paint written on a node into its style
+    status: done
+    kind: capability
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-tools]
+    depends_on: [UI-52, FMT-1]
+    text: requirements/FMT-25.md
+
+  - id: FMT-29
+    title: A document reads state only through values written in braces, and the panel reads them itself
+    status: next
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    depends_on: [FMT-2, UI-132, SEC-7]
+    text: requirements/FMT-29.md
+
+  - id: HA-20
+    title: "LumiLang's core carries no Home Assistant concept; HA theming reaches a panel only as an ordinary theme"
+    status: next
+    kind: constraint
+    projects: [ha, lumilang]
+    repositories: [lumilang-engine, lumilang-ha]
+    depends_on: [UI-61]
+    text: requirements/HA-20.md
+
+  - id: HA-23
+    title: "A tap on a tile shows that its entity has not answered yet, and that it never did, and never claims success"
+    status: done
+    kind: capability
+    projects: [ha]
+    repositories: [lumilang-engine, lumilang-ha]
+    depends_on: [HA-4]
+    text: requirements/HA-23.md
+
+  - id: HA-26
+    title: "A LumiLang document declares the state it binds, and a panel neither receives nor requests state outside it"
+    status: open
+    kind: constraint
+    projects: [ha, lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-ha]
+    depends_on: [DEV-7, WEB-12, PLG-92, DEV-18]
+    text: requirements/HA-26.md
+
+  - id: HA-40
+    title: A panel keeps its own clock in the time zone Home Assistant gives it, and Home Assistant never ticks
+    status: done
+    kind: constraint
+    projects: [ha, panel]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [UI-89]
+    text: requirements/HA-40.md
+
+  - id: HA-41
+    title: The trusted account app signs the events of the screens it shows, including unaccepted MCP designs, and Home Assistant runs only a declared verb from a known key
+    status: next
+    kind: capability
+    projects: [ha, panel]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [HA-19, HA-26, HA-31, HA-34, SRV-12, SEC-11, APP-5]
+    text: requirements/HA-41.md
+
+  - id: HA-53
+    title: "A widget version controls a person's entities from outside Home Assistant only through a grant made in Home Assistant, per version and entity, which either side revokes"
+    status: next
+    kind: constraint
+    projects: [ha, server]
+    repositories: [lumilang-ha, display-fleet]
+    depends_on: [HA-30, HA-41, HA-42, SRV-12, CLD-65]
+    text: requirements/HA-53.md
+
+  - id: HA-62
+    title: "Home Assistant serves its panels an MQTT endpoint on its own port, with a login and a topic space per panel, so no broker is needed"
+    status: next
+    kind: capability
+    projects: [ha]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [DEV-30, DEV-18, PRO-8, SEC-1, SEC-6]
+    hypothesis: >-
+      A view registered at runtime on HA's aiohttp app takes a WebSocket upgrade with subprotocol `mqtt` on 8123 and through Nabu Casa's remote UI; not yet shown. Reuses `virtual.py`'s VirtualBus (retained store, will on close) as the broker core.
+    text: requirements/HA-62.md
+
+  - id: HA-64
+    title: A panel that publishes up/env gets a temperature and a humidity sensor in Home Assistant
+    status: next
+    kind: capability
+    projects: [ha]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [DEV-32]
+    text: requirements/HA-64.md
+
+  - id: HA-87
+    title: "A panel's rotation and rotation method are Home Assistant selects that show what the panel reports, offer only what it supports, and say when a turn was not confirmed"
+    status: next
+    kind: capability
+    projects: [ha, panel]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [HW-70, HW-73, DEV-28, HA-62]
+    text: requirements/HA-87.md
+
+  - id: HA-94
+    title: Home Assistant shows a light or a switch for each output a panel reports, a current sensor for its power monitor, and nothing for hardware it does not report
+    status: next
+    kind: capability
+    projects: [ha, panel]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [DEV-42, PWR-8, HA-64, APP-8]
+    text: requirements/HA-94.md
+
+  - id: HA-95
+    title: A live panel does not read the retained state that only repeats the patches it took, and a panel that reconnects still reads it whole
+    status: next
+    kind: capability
+    projects: [ha, panel]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [PLG-94, PRO-7, PWR-2]
+    text: requirements/HA-95.md
+
+  - id: HW-11
+    title: A board file states its panel's physics, and the panel reads them
+    status: next
+    kind: constraint
+    projects: [probe, panel, lumilang]
+    repositories: [lumilang-firmware, lumilang-engine]
+    depends_on: [HW-1, HW-10, UI-1]
+    issue: 36
+    glass: >
+      2026-09-30, dlc35010r (esp32s3), 0.1.2+a488e166.dev: the announce
+      carried display 480x320, shape rect, dpi 150 - the guess, although
+      boards/dlc35010r.yml states 88.9 mm (165 dpi): a board the probe
+      provisioned comes up at the fallback, #1373. The @@PANEL accept was not
+      read. Capture: research/glass/2026-09-30-dlc35010r-admin/
+    text: requirements/HW-11.md
+
+  - id: HW-33
+    title: A board's buttons move focus through any LumiLang screen, open what is focused, and go back
+    status: next
+    kind: capability
+    projects: [panel, lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [HW-1, HW-23, UI-3, UI-13]
+    text: requirements/HW-33.md
+
+  - id: HW-52
+    title: "Only our own firmware is captured, and the hello verb says which firmware and build it is"
+    status: next
+    kind: constraint
+    projects: [probe, panel, ha]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [HW-34]
+    text: requirements/HW-52.md
+
+  - id: HW-121
+    title: The probe reports touch taps as touch/1 evidence (position, time, pressure, a centre mark and the server's nonce), never a verdict, and drives a GT911 through the board file's driver
+    status: next
+    kind: capability
+    projects: [probe]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [HW-107, SRV-74, SRV-75]
+    hypothesis: |
+      A GT911 answers touch i2c through the board file's controller driver and reports pressure on a real board; read from the datasheet and the driver table, not seen on a board in this chain.
+    text: requirements/HW-121.md
+
+  - id: HW-122
+    title: The panel's corner test emits the same touch/1 evidence, so the server judges it by the same function
+    status: next
+    kind: capability
+    projects: [panel]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [HW-73, HW-75, HW-121, SRV-74]
+    hypothesis: |
+      The panel's corner test tuples map into touch/1 on a board whose touch part the probe cannot drive; read from the tuple layout, not seen on glass.
+    text: requirements/HW-122.md
+
+  - id: HW-146
+    title: The ranker maps are generated from the board data bundle on demand and the catalogue is checked against it in CI
+    status: next
+    kind: capability
+    projects: [probe, server]
+    repositories: [lumilang-firmware, lumilang-tools]
+    depends_on: [HW-36, HW-82, HW-145]
+    text: requirements/HW-146.md
+
+  - id: HW-149
+    title: The setup line's fields are defined once in a schema that the panel's table, both twins and every composer are held to
+    status: next
+    kind: constraint
+    projects: [panel, probe, server]
+    repositories: [lumilang-firmware, lumilang-tools, display-fleet]
+    depends_on: [HW-1, HW-143, HW-147, SRV-35]
+    text: requirements/HW-149.md
+
+  - id: HW-150
+    title: A manifest generated from board_io's tables, Kconfig, the CI chip matrix and the touch and expander tables states what the firmware drives, and a test fails when code and manifest differ
+    status: next
+    kind: constraint
+    projects: [panel, probe, server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [HW-64, HW-97, HW-149]
+    text: requirements/HW-150.md
+
+  - id: HW-151
+    title: A board's setup line is generated exactly when its hardware tree matches the manifest, and a board that does not names each missing node with an issue
+    status: next
+    kind: constraint
+    projects: [server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [HW-74, HW-150, HW-149]
+    text: requirements/HW-151.md
+
+  - id: HW-153
+    title: The probe reports the display buses it draws on, and the setup service decides the lamp and draw steps from that report, with the table only for a probe that predates it
+    status: done
+    kind: capability
+    projects: [probe, server]
+    repositories: [lumilang-firmware, lumilang-tools, display-fleet]
+    depends_on: [HW-152, SRV-89, WEB-34]
+    text: requirements/HW-153.md
+
+  - id: HW-162
+    title: A board whose controller borrows the ILI9341 init is offered with one callout that says the sequence is borrowed and not yet seen on a real screen
+    status: next
+    kind: constraint
+    projects: [server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [HW-160, HW-151, WEB-82]
+    text: requirements/HW-162.md
+
+  - id: HW-169
+    title: A controller that takes only 18-bit pixels over SPI, the ILI9486, is blocked in the support table until the panel has an 18-bit pixel path, instead of being lent a 16-bit init
+    status: next
+    kind: constraint
+    projects: [server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [HW-150, HW-160]
+    text: requirements/HW-169.md
+
+  - id: LIC-1
+    title: The wire format must not be the LVGL XML Specification
+    status: open
+    kind: constraint
+    projects: [lumilang, server]
+    repositories: [lumilang-engine, lumilang-tools, display-fleet]
+    depends_on: [D2]
+    issue: 2
+    text: requirements/LIC-1.md
+
+  - id: MGT-1
+    title: Most of the fleet's state is already on the wire
+    status: next
+    kind: capability
+    projects: [panel, server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [OTA-3, PLG-5]
+    text: requirements/MGT-1.md
+
+  - id: MGT-2
+    title: Management must be separable from updating
+    status: next
+    kind: constraint
+    projects: [panel, server, plugins]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [MGT-1, OTA-4]
+    text: requirements/MGT-2.md
+
+  - id: MGT-4
+    title: Seeing what is on the glass is the owner's decision, per device
+    status: parked
+    kind: capability
+    projects: [panel, server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [MGT-3, MGT-6, NET-2, NET-3]
+    text: requirements/MGT-4.md
+
+  - id: MGT-7
+    title: A device can be configured and run with no account anywhere
+    status: next
+    kind: constraint
+    projects: [panel, probe, server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [WEB-3, PROV-1, MGT-6]
+    text: requirements/MGT-7.md
+
+  - id: OTA-7
+    title: An image reaches a panel only through the release channel it follows, and promotion moves the same signed bytes
+    status: next
+    kind: constraint
+    projects: [panel, server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [OTA-2, OTA-3, OTA-5]
+    issue: 1050
+    text: requirements/OTA-7.md
+
+  - id: OTA-9
+    title: Stable reaches panels in waves by a deterministic bucket, and a halt stops it within one check
+    status: next
+    kind: constraint
+    projects: [panel, server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [OTA-7]
+    issue: 1051
+    text: requirements/OTA-9.md
+
+  - id: PLG-33
+    title: The plugin API is versioned, and a break announces itself
+    status: next
+    kind: constraint
+    projects: [plugins, panel, server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [PLG-32]
+    issue: 38
+    provisional:
+      phase: production
+      release: reconsider
+      revisit: >
+        whether breaking the plugin API is still cheap. The requirement says
+        out loud that stability is not required yet, and that is true while
+        every plugin is composed into an image we build: a break costs one
+        recompile, ours. Once plugins reach a panel from a server the same
+        rule becomes a gate somebody else is held to, and the question stops
+        being whether breaks are counted and becomes what a break is allowed
+        to cost the author of a plugin we did not write. No condition can fire
+        this early — it is the phase itself, which is why nothing is named
+        beside it.
+    text: requirements/PLG-33.md
+
+  - id: PLG-79
+    title: The store publishes a bounded list of Python apps a panel can install, with each app's url, bytes and sha256
+    status: next
+    kind: capability
+    projects: [plugins, panel]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [PLG-1, PLG-51, PLG-77]
+    text: requirements/PLG-79.md
+
+  - id: PLG-94
+    title: lumilang-remote renders a server's LumiLang document full-screen over the broker, patches its state and sends its emits back
+    status: done
+    kind: capability
+    projects: [plugins, panel]
+    repositories: [lumilang-firmware]
+    depends_on: [PLG-93, UI-53, DEV-9, CAP-6]
+    text: requirements/PLG-94.md
+
+  - id: PLG-95
+    title: An image from Home Assistant reaches a panel by a rotating link revalidated by ETag, sized against free memory before a byte is kept, and a refused one gives every byte back
+    status: next
+    kind: capability
+    projects: [plugins, panel]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [PLG-94, UI-60, CAP-6, SEC-2, SEC-1, PLG-58, UI-63]
+    issue: 4178
+    text: requirements/PLG-95.md
+
+  - id: PLG-96
+    title: "A picture costs the wire and the panel's memory about its own pixels, and an unchanged one almost nothing again"
+    status: next
+    kind: capability
+    projects: [plugins, panel, ha]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [PLG-95]
+    text: requirements/PLG-96.md
+
+  - id: PLG-98
+    title: "The panel is handed only a frame it can draw, a source that cannot give one is refused with a named reason, and the last good frame stays"
+    status: next
+    kind: capability
+    projects: [ha, plugins, panel]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [PLG-95, PLG-96, PLG-99]
+    text: requirements/PLG-98.md
+
+  - id: PLG-102
+    title: "Experimental: a LumiLang document's `script` runs in MicroPython on a PSRAM panel, bounded and reported"
+    status: gap
+    kind: capability
+    projects: [plugins, panel, lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [PLG-1, UI-57, DEV-18, HW-18, MEA-1]
+    text: requirements/PLG-102.md
+
+  - id: PLG-126
+    title: A store app travels and is stored as one FMT-14 bundle with its files deflated, and the panel joins them when it opens the app
+    status: next
+    kind: capability
+    projects: [plugins, panel]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [FMT-14, FMT-31, PLG-103, PLG-107, SEC-21]
+    text: requirements/PLG-126.md
+
+  - id: PRO-1
+    title: Versioned handshake and capability manifest
+    status: next
+    kind: constraint
+    projects: [panel, server]
+    repositories: [lumilang-firmware, lumilang-ha, display-fleet]
+    text: requirements/PRO-1.md
+
+  - id: PRO-3
+    title: No silently dropped frames
+    status: next
+    kind: constraint
+    projects: [panel, server]
+    repositories: [lumilang-firmware, display-fleet]
+    text: requirements/PRO-3.md
+
+  - id: PRO-7
+    title: A change to a shared key carries its origin and a stamp, and applying one is silent
+    status: gap
+    kind: constraint
+    projects: [panel, server]
+    repositories: [lumilang-firmware, lumilang-engine, lumilang-ha]
+    depends_on: [PRO-1]
+    issue: 1478
+    text: requirements/PRO-7.md
+
+  - id: PROV-2
+    title: "An unclaimed panel on Wi-Fi is findable on the LAN and says nothing secret"
+    status: next
+    kind: capability
+    projects: [panel, ha]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [PROV-1, SEC-14]
+    hypothesis: >-
+      The IDF mDNS responder and `esp_http_server` fit on esp32c3 beside the claim window (estimate +27 to 40 KB flash, 13 to 20 KB heap only while open); recalled and estimated, not built.
+    text: requirements/PROV-2.md
+
+  - id: PWR-3
+    title: The sleep mode, interval and report count are retained settings that the panel's own row and Home Assistant edit by the newest change
+    status: next
+    kind: capability
+    projects: [panel]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [PWR-1, DEV-38, PRO-7]
+    text: requirements/PWR-3.md
+
+  - id: REG-1
+    title: The register is short to read and deep to open
+    status: done
+    kind: constraint
+    projects: all
+    repositories: [lumilang-interfaces]
+    text: requirements/REG-1.md
+
+  - id: REG-3
+    title: A requirement id is allocated once across every open branch
+    status: done
+    kind: constraint
+    projects: all
+    repositories: [lumilang-interfaces]
+    depends_on: [REG-1]
+    text: requirements/REG-3.md
+
+  - id: REG-4
+    title: reqtrace can tell a tested requirement from a merely-referenced one
+    status: next
+    kind: constraint
+    projects: all
+    repositories: [lumilang-interfaces]
+    depends_on: [REG-1, REG-3, DEV-3]
+    text: requirements/REG-4.md
+
+  - id: REG-7
+    title: Third-party source is fetched at a pinned commit, not committed; a committed copy needs a recorded decision that fetching cannot work
+    status: done
+    kind: constraint
+    projects: all
+    repositories: [lumilang-firmware, lumilang-tools]
+    depends_on: [REG-1]
+    text: requirements/REG-7.md
+
+  - id: REG-8
+    title: A register entry is a constraint, and a `next` entry carrying code is the sign one is not
+    status: next
+    kind: constraint
+    projects: all
+    repositories: []
+    depends_on: [REG-1, REG-3]
+    text: requirements/REG-8.md
+
+  - id: REG-9
+    title: A second instance of the same specific problem is the point to ask whether it is one shape, not two decisions
+    status: next
+    kind: constraint
+    projects: all
+    repositories: []
+    depends_on: [REG-1]
+    text: requirements/REG-9.md
+
+  - id: REG-10
+    title: A `need`/`accepts` entry states an observable product property, not the internal mechanism or narrated history that delivers it
+    status: next
+    kind: constraint
+    projects: all
+    repositories: []
+    depends_on: [REG-1, REG-9]
+    text: requirements/REG-10.md
+
+  - id: REG-11
+    title: A product submodule holds its product and nothing else of ours
+    status: next
+    kind: constraint
+    projects: all
+    repositories: []
+    depends_on: [REG-7]
+    text: requirements/REG-11.md
+
+  - id: REG-12
+    title: "An entry whose truth is not yet observed carries an `experiment:` naming the measure that decides it and when it comes due, and reqtrace lists the unobserved ones"
+    status: open
+    kind: capability
+    projects: all
+    repositories: []
+    depends_on: [REG-1, REG-8, MEA-1]
+    text: requirements/REG-12.md
+
+  - id: REG-13
+    title: A register entry stays within a word budget, and the count of entries over it only goes down
+    status: done
+    kind: budget
+    projects: all
+    repositories: [lumilang-firmware]
+    depends_on: [REG-1, REG-10]
+    text: requirements/REG-13.md
+
+  - id: SEC-1
+    title: TLS, per-device credentials, and secrets at rest
+    status: parked
+    kind: constraint
+    projects: [server, panel]
+    repositories: [lumilang-firmware, display-fleet]
+    issue: 13
+    text: requirements/SEC-1.md
+
+  - id: SEC-3
+    title: An agent acts through a panel only while somebody has said it may
+    status: next
+    kind: constraint
+    projects: [panel, server, netscout]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [NET-2, NET-3, PLG-13, SEC-4]
+    text: requirements/SEC-3.md
+
+  - id: SEC-4
+    title: An application is a device the panel knows, or it approves nothing
+    status: next
+    kind: constraint
+    projects: [panel, server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [SEC-3, NET-3, PLG-22]
+    text: requirements/SEC-4.md
+
+  - id: SEC-5
+    title: A protocol or a driver is a dependency, not something we write again
+    status: next
+    kind: constraint
+    projects: [panel, server]
+    repositories: [lumilang-firmware, display-fleet]
+    text: requirements/SEC-5.md
+
+  - id: SEC-7
+    title: A document parser refuses what RFC 8259 refuses, and text that is not valid UTF-8
+    status: done
+    kind: constraint
+    projects: [panel, lumilang, plugins]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [SEC-2]
+    text: requirements/SEC-7.md
+
+  - id: SEC-8
+    title: A board acts only on messages a trusted key signed, and signs its own the same way
+    status: next
+    kind: constraint
+    projects: [panel, server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [SEC-1]
+    text: requirements/SEC-8.md
+
+  - id: SEC-11
+    title: A panel joins an account only by registering its public key, first claim wins, after a proof that the claimant saw the glass
+    status: next
+    kind: capability
+    projects: [server, panel]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [SEC-10, SRV-8, SRV-9, HA-40, SRV-19, CLD-4]
+    text: requirements/SEC-11.md
+
+  - id: SEC-13
+    title: A panel renews its own credential, and one that was off for months returns without a visit
+    status: next
+    kind: capability
+    projects: [panel, server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [SEC-10, SEC-11, SRV-9, PRO-6, SRV-19]
+    hypothesis: >-
+      Whether a wrong clock leaves mbedTLS's certificate date check off by default is not yet read from a built `sdkconfig`.
+    text: requirements/SEC-13.md
+
+  - id: SEC-15
+    title: "A claim over the LAN needs the pop on the glass, and a LAN attacker gains nothing"
+    status: next
+    kind: constraint
+    projects: [panel, ha]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [SEC-10, SEC-11, PROV-2]
+    text: requirements/SEC-15.md
+
+  - id: SEC-19
+    title: "Text an assistant reads from the store, a shared scratchpad or a house is data, and what it says cannot make the assistant or Home Assistant act"
+    status: next
+    kind: constraint
+    projects: [server, ha]
+    repositories: [lumilang-ha, display-fleet]
+    depends_on: [SEC-18, HA-80, HA-82, CLD-78]
+    text: requirements/SEC-19.md
+
+  - id: SEC-21
+    title: A store reference and a bundle are trusted only through the hashes a document or an index pins, from allowed https hosts with bounded reads and every offset checked
+    status: gap
+    kind: constraint
+    projects: [lumilang, panel, server]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools, display-fleet]
+    depends_on: [SEC-2, FMT-13, FMT-14]
+    text: requirements/SEC-21.md
+
+  - id: SEC-22
+    title: No document or state can crash the panel, wedge its layout or keep it restarting
+    status: done
+    kind: constraint
+    projects: [panel, lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [SEC-2, CAP-1]
+    text: requirements/SEC-22.md
+
+  - id: SEC-29
+    title: Every surface that takes untrusted input is analysed, mitigated or accepted, and enforced, in a public document
+    status: done
+    kind: constraint
+    projects: [panel, plugins, lumilang]
+    repositories: [lumilang-firmware]
+    depends_on: [SEC-2, SEC-27, SEC-28]
+    text: requirements/SEC-29.md
+
+  - id: SEC-30
+    title: Text from outside stays text in screen JSON and in the flashing page's HTML
+    status: done
+    kind: constraint
+    projects: [panel, plugins, lumilang, probe]
+    repositories: [lumilang-firmware, lumilang-engine]
+    depends_on: [SEC-2, SEC-7]
+    text: requirements/SEC-30.md
+
+  - id: SRV-9
+    title: A board is registered to one account under the id derived from its own key and a certificate for that key
+    status: next
+    kind: capability
+    projects: [server, panel, plugins, probe]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [SRV-8, DEV-16, DEV-18, SEC-1, SEC-10, MGT-7, SRV-19]
+    text: requirements/SRV-9.md
+
+  - id: SRV-19
+    title: The relay's public domain is one configured value, and every fact that names it is derived from that value
+    status: open
+    kind: constraint
+    projects: [server, panel, plugins]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [SRV-8]
+    text: requirements/SRV-19.md
+
+  - id: SRV-20
+    title: "The account service is the authorization server for the app and Home Assistant, and every token it mints carries our user id"
+    status: next
+    kind: constraint
+    projects: [server, app, ha]
+    repositories: [lumilang-ha, lumilang-android, display-fleet]
+    depends_on: [SRV-8, SRV-16]
+    text: requirements/SRV-20.md
+
+  - id: SRV-22
+    title: "A signed-in app can approve a device-code request, so linking Home Assistant needs no browser"
+    status: next
+    kind: capability
+    projects: [server, app, ha]
+    repositories: [lumilang-android, lumilang-ha, display-fleet]
+    depends_on: [SRV-20, SRV-12]
+    text: requirements/SRV-22.md
+
+  - id: SRV-27
+    title: "The account service forwards a granted control from the preview page to the person's linked Home Assistant, and the granted state back, and keeps neither"
+    status: next
+    kind: capability
+    projects: [server, ha]
+    repositories: [lumilang-ha, display-fleet]
+    depends_on: [SRV-12, SRV-19, HA-53, CLD-72, CLD-58, CLD-61]
+    text: requirements/SRV-27.md
+
+  - id: SRV-28
+    title: "Identifying a board through the fleet API records the identify session as a setup record kept without expiry, never linked to an account"
+    status: next
+    kind: capability
+    projects: [server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [HW-35, HW-38, CLD-75, CLD-38]
+    provisional:
+      when: "the lawyer review of §5.8 returns"
+      release: blocks
+      revisit: "the 30-day proof link, and the legal basis under lawyer review (probe/FINGERPRINT.md §5.8)"
+    text: requirements/SRV-28.md
+
+  - id: SRV-29
+    title: "A setup kept on the glass is a soft confirmation, and a fingerprint reaches the library only from several scored confirmations or a maintainer's approval"
+    status: next
+    kind: capability
+    projects: [server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [SRV-28, HW-39]
+    text: requirements/SRV-29.md
+
+  - id: SRV-30
+    title: "A person may add a maker, model and shop link under CC0 and a test-pattern photo used only for verification, stripped of metadata and deleted once verified"
+    status: next
+    kind: capability
+    projects: [server, probe, ha]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [SRV-28, SRV-29, CLD-75]
+    text: requirements/SRV-30.md
+
+  - id: SRV-32
+    title: "Identify sessions the library could not name, that a person corrected or that failed wait in an open queue, and a maintainer's decision ends in a board's id, name and setup line"
+    status: next
+    kind: capability
+    projects: [server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [SRV-28, SRV-29, CLD-75]
+    text: requirements/SRV-32.md
+
+  - id: SRV-33
+    title: "The fleet API keeps a panel's kept or reverted screen configuration with its fingerprint, nothing personal, only to improve board configurations and detection"
+    status: next
+    kind: capability
+    projects: [server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [CLD-44, CLD-75, SRV-28]
+    text: requirements/SRV-33.md
+
+  - id: SRV-62
+    title: "The chooser asks whether the board has a touch screen whenever touch is not yet established, early by information gain when no touch part answered on I2C"
+    status: next
+    kind: capability
+    projects: [server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [SRV-36, SRV-38, SRV-61]
+    text: requirements/SRV-62.md
+
+  - id: SRV-80
+    title: The setup service orders the stripe picture and the four full-screen colours, and works out the colour flags to flip from the four colours the person named
+    status: next
+    kind: capability
+    projects: [server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [SRV-36, HW-136]
+    hypothesis: |
+      The four named colours place a real board's colour fault; derived on synthetic rows only.
+    text: requirements/SRV-80.md
+
+  - id: SRV-86
+    title: The fleet API records every panel confirmation report, an install source and a key press included, and tells a first setup's code from a later change's key
+    status: next
+    kind: capability
+    projects: [server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [SRV-33, SRV-35, HW-72, HW-144]
+    text: requirements/SRV-86.md
+
+  - id: SRV-89
+    title: A board on a chip the probe cannot draw on is offered with its setup line on its I2C answers, marked probe_draws false, while the probe still refuses to draw or test it
+    status: next
+    kind: capability
+    projects: [server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [SRV-36, SRV-63, SRV-87, HW-29]
+    hypothesis: |
+      A real P4 board answers on its declared I2C pair with the parts its file lists; known only from the
+      board file's declared parts (synthetic scans), no real P4 scan is in the library.
+    text: requirements/SRV-89.md
+
+  - id: SRV-95
+    title: "Whether some firmware here drives a board's display and touch is stated apart from whether the probe can draw on it, and a board no firmware drives names its blocker and an issue"
+    status: next
+    kind: capability
+    projects: [server, probe, panel]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [SRV-89, SRV-92, HW-10, HW-29, HW-64, HW-69]
+    issue: 2551
+    hypothesis: |
+      The panel image drives the ESP32-P4 MIPI-DSI boards and the S3 QSPI boards the audit lists as drivable; known only
+      from the P4 and S3 images linking board_io_dsi_open, board_io_qspi_bus_open and the controller drivers (nm of
+      panel.elf, 2026-10-18) and from host tests; no boot log of a P4 board is in the audit.
+    text: requirements/SRV-95.md
+
+  - id: SRV-97
+    title: A stored session says whether its record came from a board, QEMU, the host or a simulation, as the run declared it, and unknown when nothing says
+    status: next
+    kind: capability
+    projects: [server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [SRV-36]
+    text: requirements/SRV-97.md
+
+  - id: SRV-113
+    title: A public reply of the fleet API carries only the fields its client reads, so the ranker's workings and the corpus behind it cannot be copied from the replies
+    status: done
+    kind: constraint
+    projects: [server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [SRV-28, SRV-34, SRV-36, SRV-38, HW-153]
+    text: requirements/SRV-113.md
+
+  - id: SRV-114
+    title: A picture the person calls dark, blank, white or noise strikes that board for the session, and no colour flag is flipped for it
+    status: next
+    kind: constraint
+    projects: [server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [SRV-80, SRV-85, SRV-110]
+    hypothesis: |
+      A lit backlight over an uninitialised panel (flat white or noise) means wrong board or pins, so the next board is offered; host tests and the simulated owner only, not seen on a board.
+    text: requirements/SRV-114.md
+
+  - id: SRV-115
+    title: A weak match, or a matcher and shortlist that name different boards, offers the next boards of the same chip, bus, panel size and controller family
+    status: next
+    kind: constraint
+    projects: [server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [SRV-114, SRV-38]
+    hypothesis: |
+      When the matcher decides new, or its top board differs from the shortlist's, the owner's board is among the catalogue boards that share the offered one's chip, bus, size and controller family; host tests on the owner's recorded pin states only, not seen on a board.
+    text: requirements/SRV-115.md
+
+  - id: SRV-116
+    title: The service keeps one evidence report per board and run, refuses one that carries a secret, and answers nobody who asks for it
+    status: next
+    kind: constraint
+    projects: [server]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [SRV-31]
+    text: requirements/SRV-116.md
+
+  - id: UI-4
+    title: The safe area, and what an app may claim back from it
+    status: done
+    kind: constraint
+    projects: [lumilang, panel, plugins]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-2, UI-3]
+    text: requirements/UI-4.md
+
+  - id: UI-6
+    title: The way out of an app belongs to the system, and an app never draws it
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-3, UI-4, PLG-9]
+    text: requirements/UI-6.md
+
+  - id: UI-20
+    title: LVGL is the renderer's dependency, not the panel's
+    status: gap
+    kind: constraint
+    projects: [lumilang, panel, plugins]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [FMT-1, CAP-1, UI-6, UI-10]
+    text: requirements/UI-20.md
+
+  - id: UI-46
+    title: The colour derivation and the theme message are a dependency-free JavaScript library, held to theme.py's bytes
+    status: done
+    kind: capability
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-tools, lumilang-ha]
+    depends_on: [UI-11, UI-61, FMT-9]
+    text: requirements/UI-46.md
+
+  - id: UI-53
+    title: A document may claim the back and home edge swipes as its own verbs; the pull-down never
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-3, UI-4]
+    text: requirements/UI-53.md
+
+  - id: UI-61
+    title: The server sets a running panel's theme - seed, mode, per-token colours - and the panel grades them on its own glass
+    status: done
+    kind: capability
+    projects: [lumilang, panel, plugins]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-ha, lumilang-tools]
+    depends_on: [UI-11, PLG-94, CAP-6]
+    text: requirements/UI-61.md
+
+  - id: UI-63
+    title: A document names an icon by Home Assistant's `mdi:` name and the panel draws that Material Design Icons glyph
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-tools]
+    depends_on: [UI-14, UI-11, REG-7, SEC-6]
+    text: requirements/UI-63.md
+
+  - id: UI-71
+    title: Themes, faces and icons reach the engine through one documented interface, and the firmware ships them
+    status: next
+    kind: constraint
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-70, UI-11, UI-63, FMT-4, DEV-18]
+    text: requirements/UI-71.md
+
+  - id: UI-76
+    title: C and JS agree on components, and input neither can honour is refused, never drawn empty
+    status: next
+    kind: constraint
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-tools]
+    depends_on: [UI-58, UI-69, UI-75, FMT-4]
+    text: requirements/UI-76.md
+
+  - id: UI-82
+    title: The server and MQTT address instance state as `<id>.<name>`, and reading it costs no more than a plain node's
+    status: next
+    kind: constraint
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-ha]
+    depends_on: [UI-58, UI-77, UI-81, DEV-3]
+    costs: {composed_name_bytes_per_instance_3_names: 92, read_site_files: 11, measured_in: benchmarks/components-cost.yml}
+    text: requirements/UI-82.md
+
+  - id: UI-83
+    title: Whether components are expanded on the device or before it is a wire-contract question for the owner
+    status: open
+    kind: constraint
+    projects: [lumilang, panel, plugins]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-ha]
+    depends_on: [UI-58, UI-77, FMT-4, CAP-6]
+    text: requirements/UI-83.md
+
+  - id: UI-85
+    title: A document says where its icons come from, and lumilangcheck says what they cost the device's icon store before it is sent
+    status: next
+    kind: capability
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-tools, lumilang-firmware]
+    depends_on: [UI-70, UI-71, UI-60, UI-63, PLG-95, CAP-6]
+    text: requirements/UI-85.md
+
+  - id: UI-89
+    title: A document reads the firmware's global state it declares, read-only, and only what is declared is fed
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [DEV-7, HA-26]
+    text: requirements/UI-89.md
+
+  - id: UI-100
+    title: A LumiLang screen is fully operable by one to four keys, a direction pad or an encoder, under one rule set the board's declaration selects
+    status: gap
+    kind: capability
+    projects: [panel, lumilang]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [HW-33, HW-42, UI-13, UI-101]
+    text: requirements/UI-100.md
+
+  - id: UI-111
+    title: System back dismisses the topmost tap-outside layer as a tap on its scrim, and leaves any other to the app
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-8, UI-106]
+    text: requirements/UI-111.md
+
+  - id: UI-113
+    title: The panel, the virtual panel and the render harness hand every pointer sample to one LumiLang function
+    status: gap
+    kind: constraint
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-64, UI-57, WEB-10]
+    text: requirements/UI-113.md
+
+  - id: UI-125
+    title: A document reads the panel's battery as five global keys, fed only when declared and moved only by a step
+    status: next
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-89, PWR-8]
+    text: requirements/UI-125.md
+
+  - id: UI-139
+    title: A unit on a key that takes none is refused by lumilangcheck, and the renderer reads that value as 0, counted and logged
+    status: done
+    kind: constraint
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-tools]
+    depends_on: [UI-51]
+    text: requirements/UI-139.md
+
+  - id: UI-142
+    title: A state value of another kind than the place that reads it is refused by lumilangcheck, and the renderer reads that place's default, counted and logged
+    status: done
+    kind: constraint
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-tools]
+    depends_on: [UI-139, UI-41]
+    text: requirements/UI-142.md
+
+  - id: UI-162
+    title: The panel's own parts are LumiLang documents in layers LumiLang keeps, reached only through lumilang/include
+    status: next
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-20, UI-22, FMT-12, SEC-20, DEV-3]
+    text: requirements/UI-162.md
+
+  - id: UI-164
+    title: A document reads the panel's own memory, chip temperature and CPU load as global keys, sampled only while declared
+    status: next
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-89, UI-125]
+    text: requirements/UI-164.md
+
+  - id: WEB-19
+    title: Embedded in the web app, the install page registers the board at flash time; standalone it works as before
+    status: next
+    kind: capability
+    projects: [probe, app]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [WEB-16, SRV-9]
+    text: requirements/WEB-19.md
+
+  - id: WEB-33
+    title: "The install page lists boards only from the fleet API and takes a board's setup line from it, one request, and says so when the API is down"
+    status: gap
+    kind: capability
+    projects: [probe]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [WEB-29, SRV-34]
+    text: requirements/WEB-33.md
+
+  - id: WEB-34
+    title: "Detect my board is driven by the fleet API's ranked candidates: the page sends the probe each step the API returns and posts what it measures, and never ranks"
+    status: gap
+    kind: capability
+    projects: [probe]
+    repositories: [lumilang-firmware, display-fleet]
+    depends_on: [WEB-31, SRV-36, WEB-33]
+    text: requirements/WEB-34.md
