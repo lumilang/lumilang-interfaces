@@ -55,3 +55,6 @@ jobs:
           if [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ] && git cat-file -e "$BASE^{commit}" 2>/dev/null \
              && [ "${{ github.event_name }}" != schedule ]; then span="$BASE..HEAD"; fi
           python3 tools/leakcheck.py check --private "$RUNNER_TEMP/private" --history "$span"
+      - name: Every requirement of the split is in exactly one register, its text as split
+        timeout-minutes: 5
+        run: python3 tools/conservation.py ci --private "$RUNNER_TEMP/private"

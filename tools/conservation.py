@@ -103,15 +103,30 @@ def fetch(repository, ref, into):
         raise SystemExit(2)
     helper = f"!f() {{ echo username=x-access-token; echo password={token}; }}; f"
     into.mkdir(parents=True)
-    for args in (["init", "-q"], ["-c", f"credential.helper={helper}", "fetch", "-q", "--depth", "1",
+    for args in (["init", "-q"], ["-c", "credential.helper=", "-c", f"credential.helper={helper}", "fetch", "-q", "--depth", "1",
                                   f"https://github.com/lumilang/{repository}.git", ref],
                  ["checkout", "-q", "FETCH_HEAD", "--", "requirements.yml", "requirements"]):
         done = subprocess.run(["git", "-C", str(into), *args], capture_output=True, text=True)
         if done.returncode:
-            print(f"conservation: {repository} at {ref}: git {args[-3] if len(args) > 2 else args[0]} failed",
+            print(f"conservation: {repository} at {ref}: {(done.stderr.strip().splitlines() or ['git failed'])[-1]}",
                   file=sys.stderr)
             raise SystemExit(2)
     return str(into)
+
+
+def on_main(repository, ref, into):
+    """Is the split's commit an ancestor of the repository's main? Read with the commit graph only."""
+    token = os.environ.get("LUMILANG_READ_TOKEN", "")
+    helper = f"!f() {{ echo username=x-access-token; echo password={token}; }}; f"
+    into.mkdir(parents=True)
+    steps = (["init", "-q"], ["-c", "credential.helper=", "-c", f"credential.helper={helper}", "fetch", "-q", "--filter=blob:none",
+                              f"https://github.com/lumilang/{repository}.git", "main"],
+             ["merge-base", "--is-ancestor", ref, "FETCH_HEAD"])
+    for args in steps:
+        done = subprocess.run(["git", "-C", str(into), *args], capture_output=True, text=True)
+        if done.returncode:
+            return False
+    return True
 
 
 def run_ci(private):
@@ -122,8 +137,14 @@ def run_ci(private):
         manifest = json.loads((Path(private) / "manifest.json").read_text())
         refs = manifest["split_refs"]
         verdict = 0
+        landed = {r for r in refs if on_main(r, refs[r], tmp / "history" / r)}
+        for r in sorted(set(refs) - landed):
+            print(f"{r}: its split {refs[r][:10]} is not on main yet; checked at the split, not on main")
         for label, ref_of, ids_only in (("at the split", lambda r: refs[r], False), ("on main", lambda r: "main", True)):
-            registers = {r: fetch(r, ref_of(r), tmp / label.replace(" ", "-") / r) for r in refs}
+            names = refs if label == "at the split" else landed
+            registers = {r: fetch(r, ref_of(r), tmp / label.replace(" ", "-") / r) for r in names}
+            if label == "on main":  # a register whose split has not landed is still read at its split
+                registers.update({r: str(tmp / "at-the-split" / r) for r in set(refs) - landed})
             found, counts, _added = check(manifest, registers, ids_only=ids_only)
             print(f"{label}: " + ", ".join(f"{t} {c}" for t, c in sorted(counts.items())) +
                   f"; sum {sum(counts.values())} of {manifest['count']}")
