@@ -61,14 +61,13 @@ projects:
       of the renderer, which lives in lumilang/engine/lumilang.c.
 
   server:
-    repository: display-fleet
+    repository: private-server
     is: the fleet server - the fleet API (accounts, device registry and
-        tokens, documents; SRV-8..SRV-12) and the relay role that composes
-        screens and drives several panels.
-    code: lumilang-fleet-api/
-    ships: yes - the account service in lumilang-fleet-api, pinned here as a
-           submodule and traced like lumilang-ha; display-fleet-app
-           keeps web/, relay/, shells/.
+        tokens, documents; SRV-8..SRV-12), the relay hub, the store and the
+        setup service.
+    code: src/, store/
+    ships: yes - the account service; the web app, the relay role and the
+           shells are still in display-fleet.
 
   ha:
     repository: lumilang-ha
@@ -182,8 +181,10 @@ repositories:
     is: the Home Assistant integration
   lumilang-android:
     is: the Android app
+  private-server:
+    is: the fleet API - accounts, sign-in, the authorization server, the relay hub, the store and the setup service
   display-fleet:
-    is: the fleet server, web app and MCP server, until each is extracted
+    is: the web app and the MCP server, until each is extracted
 
 requirements:
 
@@ -203,7 +204,7 @@ requirements:
     status: next
     kind: constraint
     projects: [app, ha, server]
-    repositories: [lumilang-ha, lumilang-android, display-fleet]
+    repositories: [display-fleet, lumilang-android, lumilang-ha]
     depends_on: [APP-1, CLD-60]
     text: requirements/APP-8.md
 
@@ -372,7 +373,7 @@ requirements:
     status: gap
     kind: constraint
     projects: all
-    repositories: [lumilang-engine, lumilang-firmware]
+    repositories: [lumilang-engine, lumilang-firmware, private-server]
     depends_on: [CI-9]
     text: requirements/CI-12.md
 
@@ -442,7 +443,7 @@ requirements:
     status: next
     kind: capability
     projects: [server, ha]
-    repositories: [lumilang-ha, display-fleet]
+    repositories: [display-fleet, lumilang-ha, private-server]
     depends_on: [HA-19]
     text: requirements/CLD-3.md
 
@@ -451,7 +452,7 @@ requirements:
     status: next
     kind: capability
     projects: [server, ha]
-    repositories: [lumilang-ha, display-fleet]
+    repositories: [lumilang-ha, private-server]
     depends_on: [CLD-56, CLD-51, SRV-10]
     text: requirements/CLD-63.md
 
@@ -460,7 +461,7 @@ requirements:
     status: next
     kind: constraint
     projects: [server, ha]
-    repositories: [lumilang-ha, display-fleet]
+    repositories: [lumilang-ha, private-server]
     depends_on: [SEC-1, HA-42]
     text: requirements/CLD-77.md
 
@@ -469,7 +470,7 @@ requirements:
     status: next
     kind: constraint
     projects: [server, ha]
-    repositories: [lumilang-ha, display-fleet]
+    repositories: [display-fleet, lumilang-ha, private-server]
     depends_on: [SRV-24]
     provisional:
       phase: production
@@ -488,7 +489,7 @@ requirements:
     status: next
     kind: capability
     projects: [server, ha]
-    repositories: [lumilang-ha, display-fleet]
+    repositories: [display-fleet, lumilang-ha, private-server]
     depends_on: [CLD-74, HA-82]
     provisional:
       when: >
@@ -505,7 +506,7 @@ requirements:
     status: next
     kind: constraint
     projects: [server, probe, panel, ha]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware, private-server]
     depends_on: [CLD-75, HW-34]
     text: requirements/CLD-81.md
 
@@ -515,7 +516,7 @@ requirements:
     kind: capability
     projects: [panel]
     repositories: [lumilang-engine, lumilang-firmware]
-    depends_on: [D2]
+    depends_on: [FMT-1]
     costs: {frame_ms_per_widget: 0.35}
     text: requirements/DEV-2.md
 
@@ -525,7 +526,7 @@ requirements:
     kind: capability
     projects: [panel]
     repositories: [lumilang-engine, lumilang-firmware]
-    depends_on: [D2]
+    depends_on: [FMT-1]
     costs: {bytes_per_update: 16}
     text: requirements/DEV-3.md
 
@@ -571,7 +572,7 @@ requirements:
     status: done
     kind: capability
     projects: [plugins]
-    repositories: [lumilang-firmware, lumilang-android]
+    repositories: [lumilang-android, lumilang-engine, lumilang-firmware]
     depends_on: [DEV-11, DEV-13, PLG-93, PLG-94, UI-57, UI-60, UI-61, UI-63]
     issue: 975
     text: requirements/DEV-18.md
@@ -721,7 +722,7 @@ requirements:
     status: next
     kind: constraint
     projects: [lumilang, panel, plugins, server]
-    repositories: [lumilang-engine, lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-engine, lumilang-firmware]
     depends_on: [FMT-1, FMT-2]
     text: requirements/FMT-3.md
 
@@ -739,7 +740,7 @@ requirements:
     status: next
     kind: capability
     projects: [lumilang, server]
-    repositories: [lumilang-engine, lumilang-tools, display-fleet]
+    repositories: [display-fleet, lumilang-engine, lumilang-firmware, lumilang-tools]
     depends_on: [UI-58, FMT-4, DEV-6]
     text: requirements/FMT-5.md
 
@@ -795,7 +796,7 @@ requirements:
     status: done
     kind: capability
     projects: [lumilang, server, ha]
-    repositories: [lumilang-tools, display-fleet]
+    repositories: [display-fleet, lumilang-tools]
     depends_on: [FMT-5, DEV-6, CLD-69, SEC-21]
     text: requirements/FMT-13.md
 
@@ -804,7 +805,7 @@ requirements:
     status: done
     kind: capability
     projects: [lumilang, panel, server]
-    repositories: [lumilang-engine, lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-engine, lumilang-firmware]
     depends_on: [FMT-13, CLD-69, PLG-43, SEC-21]
     text: requirements/FMT-14.md
 
@@ -840,7 +841,7 @@ requirements:
     status: done
     kind: constraint
     projects: [lumilang]
-    repositories: [lumilang-engine, lumilang-tools]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
     depends_on: [FMT-1, FMT-22]
     text: requirements/FMT-24.md
 
@@ -948,19 +949,9 @@ requirements:
     status: next
     kind: constraint
     projects: [ha, server]
-    repositories: [lumilang-ha, display-fleet]
+    repositories: [display-fleet, lumilang-ha]
     depends_on: [HA-30, HA-41, HA-42, SRV-12, CLD-65]
     text: requirements/HA-53.md
-
-  - id: HA-54
-    title: "Home Assistant matches a panel's fingerprint locally, relays identify sessions server-side, and sends people without internet to the web installer"
-    status: obsolete
-    kind: capability
-    projects: [ha]
-    repositories: [lumilang-firmware, lumilang-ha]
-    depends_on: [HW-35, HW-37, HW-38, SRV-28]
-    superseded_by: [HA-84, HA-85]
-    text: requirements/HA-54.md
 
   - id: HA-62
     title: "Home Assistant serves its panels an MQTT endpoint on its own port, with a login and a topic space per panel, so no broker is needed"
@@ -1014,7 +1005,7 @@ requirements:
     status: next
     kind: constraint
     projects: [probe, panel, lumilang]
-    repositories: [lumilang-firmware, lumilang-engine]
+    repositories: [lumilang-engine, lumilang-firmware]
     depends_on: [HW-1, HW-10, UI-1]
     issue: 36
     glass: >
@@ -1067,7 +1058,7 @@ requirements:
     kind: capability
     projects: [probe]
     repositories: [lumilang-firmware, lumilang-tools]
-    depends_on: [WEB-31, HW-78, HW-79]
+    depends_on: [WEB-31, HW-86, HW-79]
     text: requirements/HW-76.md
 
   - id: HW-82
@@ -1097,6 +1088,15 @@ requirements:
     depends_on: [HW-64, HW-79, HW-80, SRV-36]
     text: requirements/HW-85.md
 
+  - id: HW-95
+    title: A panel whose pixels are not square shows circles round
+    status: gap
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-firmware, private-server]
+    depends_on: [HW-11]
+    text: requirements/HW-95.md
+
   - id: HW-96
     title: The probe races a group of pins and records only the order in which they flip
     status: next
@@ -1120,7 +1120,7 @@ requirements:
     status: next
     kind: capability
     projects: [probe]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware]
     depends_on: [HW-107, SRV-74, SRV-75]
     hypothesis: |
       A GT911 answers touch i2c through the board file's controller driver and reports pressure on a real board; read from the datasheet and the driver table, not seen on a board in this chain.
@@ -1131,7 +1131,7 @@ requirements:
     status: next
     kind: capability
     projects: [panel]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware]
     depends_on: [HW-73, HW-75, HW-121, SRV-74]
     hypothesis: |
       The panel's corner test tuples map into touch/1 on a board whose touch part the probe cannot drive; read from the tuple layout, not seen on glass.
@@ -1146,12 +1146,23 @@ requirements:
     depends_on: [HW-36, HW-82, HW-145]
     text: requirements/HW-146.md
 
+  - id: HW-148
+    title: The probe asks a short ranked address list on each candidate I2C pair and sweeps all addresses only on a pair that answered, or on every silent pair when none did
+    status: gap
+    kind: capability
+    projects: [probe, server]
+    repositories: [lumilang-firmware, private-server]
+    depends_on: [HW-80, SRV-36]
+    hypothesis: |
+      A pull-up pair scan puts clocks and address bytes on pins the corpus only says are an I2C bus. Asking 16 addresses instead of 112 cuts the time a pair is clocked about 7 times (simulated), but what that does to a pin another part drives (a sink limit; the Tab5's SDIO lines 8-13 are not in p4_reserved) has not been measured on any board.
+    text: requirements/HW-148.md
+
   - id: HW-149
     title: The setup line's fields are defined once in a schema that the panel's table, both twins and every composer are held to
     status: next
     kind: constraint
     projects: [panel, probe, server]
-    repositories: [lumilang-firmware, lumilang-tools, display-fleet]
+    repositories: [display-fleet, lumilang-firmware, lumilang-tools]
     depends_on: [HW-1, HW-143, HW-147, SRV-35]
     text: requirements/HW-149.md
 
@@ -1160,7 +1171,7 @@ requirements:
     status: next
     kind: constraint
     projects: [panel, probe, server]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware]
     depends_on: [HW-64, HW-97, HW-149]
     text: requirements/HW-150.md
 
@@ -1169,7 +1180,7 @@ requirements:
     status: next
     kind: constraint
     projects: [server]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware]
     depends_on: [HW-74, HW-150, HW-149]
     text: requirements/HW-151.md
 
@@ -1178,7 +1189,7 @@ requirements:
     status: done
     kind: capability
     projects: [probe, server]
-    repositories: [lumilang-tools, display-fleet]
+    repositories: [lumilang-tools, private-server]
     depends_on: [HW-152, SRV-89, WEB-34]
     text: requirements/HW-153.md
 
@@ -1199,7 +1210,7 @@ requirements:
     status: next
     kind: constraint
     projects: [server]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [lumilang-firmware, private-server]
     depends_on: [HW-160, HW-151, WEB-82]
     text: requirements/HW-162.md
 
@@ -1217,8 +1228,8 @@ requirements:
     status: open
     kind: constraint
     projects: [lumilang, server]
-    repositories: [lumilang-engine, lumilang-tools, display-fleet]
-    depends_on: [D2]
+    repositories: [display-fleet, lumilang-engine, lumilang-tools]
+    depends_on: [FMT-1]
     issue: 2
     text: requirements/LIC-1.md
 
@@ -1267,7 +1278,7 @@ requirements:
     status: next
     kind: capability
     projects: [panel, server]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware]
     depends_on: [OTA-3, PLG-5]
     text: requirements/MGT-1.md
 
@@ -1276,7 +1287,7 @@ requirements:
     status: next
     kind: constraint
     projects: [panel, server, plugins]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware]
     depends_on: [MGT-1, OTA-4]
     text: requirements/MGT-2.md
 
@@ -1285,7 +1296,7 @@ requirements:
     status: parked
     kind: capability
     projects: [panel, server]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware]
     depends_on: [MGT-3, MGT-6, NET-2, NET-3]
     text: requirements/MGT-4.md
 
@@ -1294,7 +1305,7 @@ requirements:
     status: next
     kind: constraint
     projects: [panel, probe, server]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware]
     depends_on: [WEB-3, PROV-1, MGT-6]
     text: requirements/MGT-7.md
 
@@ -1325,7 +1336,7 @@ requirements:
     status: next
     kind: constraint
     projects: [panel, server]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware]
     depends_on: [OTA-2, OTA-3, OTA-5]
     issue: 1050
     text: requirements/OTA-7.md
@@ -1335,7 +1346,7 @@ requirements:
     status: next
     kind: constraint
     projects: [panel, server]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware]
     depends_on: [OTA-7]
     issue: 1051
     text: requirements/OTA-9.md
@@ -1373,7 +1384,7 @@ requirements:
     status: next
     kind: constraint
     projects: [plugins, panel, server]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware]
     depends_on: [PLG-32]
     issue: 38
     provisional:
@@ -1444,8 +1455,8 @@ requirements:
     status: next
     kind: capability
     projects: [plugins, panel]
-    repositories: [lumilang-firmware, display-fleet]
-    depends_on: [PLG-1, PLG-51, PLG-77]
+    repositories: [display-fleet, lumilang-firmware]
+    depends_on: [PLG-1, PLG-78, PLG-77]
     text: requirements/PLG-79.md
 
   - id: PLG-92
@@ -1471,7 +1482,7 @@ requirements:
     status: next
     kind: capability
     projects: [plugins, panel]
-    repositories: [lumilang-firmware, lumilang-ha]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-ha]
     depends_on: [PLG-94, UI-60, CAP-6, SEC-2, SEC-1, PLG-58, UI-63]
     issue: 4178
     text: requirements/PLG-95.md
@@ -1575,7 +1586,7 @@ requirements:
     status: next
     kind: capability
     projects: [plugins, panel]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware]
     depends_on: [FMT-14, FMT-31, PLG-103, PLG-107, SEC-21]
     text: requirements/PLG-126.md
 
@@ -1614,7 +1625,7 @@ requirements:
     status: next
     kind: constraint
     projects: [panel, server]
-    repositories: [lumilang-firmware, lumilang-ha, display-fleet]
+    repositories: [display-fleet, lumilang-firmware, lumilang-ha]
     text: requirements/PRO-1.md
 
   - id: PRO-3
@@ -1622,7 +1633,7 @@ requirements:
     status: next
     kind: constraint
     projects: [panel, server]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware]
     text: requirements/PRO-3.md
 
   - id: PRO-7
@@ -1630,7 +1641,7 @@ requirements:
     status: gap
     kind: constraint
     projects: [panel, server]
-    repositories: [lumilang-firmware, lumilang-engine, lumilang-ha]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-ha]
     depends_on: [PRO-1]
     issue: 1478
     text: requirements/PRO-7.md
@@ -1660,7 +1671,7 @@ requirements:
     status: done
     kind: constraint
     projects: all
-    repositories: [lumilang-interfaces]
+    repositories: [lumilang-firmware, lumilang-interfaces]
     text: requirements/REG-1.md
 
   - id: REG-3
@@ -1668,7 +1679,7 @@ requirements:
     status: done
     kind: constraint
     projects: all
-    repositories: [lumilang-interfaces]
+    repositories: [lumilang-firmware, lumilang-interfaces]
     depends_on: [REG-1]
     text: requirements/REG-3.md
 
@@ -1686,7 +1697,7 @@ requirements:
     status: done
     kind: constraint
     projects: all
-    repositories: [lumilang-firmware, lumilang-tools]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
     depends_on: [REG-1]
     text: requirements/REG-7.md
 
@@ -1749,7 +1760,7 @@ requirements:
     status: parked
     kind: constraint
     projects: [server, panel]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware]
     issue: 13
     text: requirements/SEC-1.md
 
@@ -1767,7 +1778,7 @@ requirements:
     status: next
     kind: constraint
     projects: [panel, server, netscout]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware]
     depends_on: [NET-2, NET-3, PLG-13, SEC-4]
     text: requirements/SEC-3.md
 
@@ -1776,7 +1787,7 @@ requirements:
     status: next
     kind: constraint
     projects: [panel, server]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware]
     depends_on: [SEC-3, NET-3, PLG-22]
     text: requirements/SEC-4.md
 
@@ -1785,7 +1796,7 @@ requirements:
     status: next
     kind: constraint
     projects: [panel, server]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware]
     text: requirements/SEC-5.md
 
   - id: SEC-7
@@ -1802,7 +1813,7 @@ requirements:
     status: next
     kind: constraint
     projects: [panel, server]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware]
     depends_on: [SEC-1]
     text: requirements/SEC-8.md
 
@@ -1811,7 +1822,7 @@ requirements:
     status: next
     kind: capability
     projects: [server, panel]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware]
     depends_on: [SEC-10, SRV-8, SRV-9, HA-40, SRV-19, CLD-4]
     text: requirements/SEC-11.md
 
@@ -1820,7 +1831,7 @@ requirements:
     status: next
     kind: capability
     projects: [panel, server]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware]
     depends_on: [SEC-10, SEC-11, SRV-9, PRO-6, SRV-19]
     hypothesis: >-
       Whether a wrong clock leaves mbedTLS's certificate date check off by default is not yet read from a built `sdkconfig`.
@@ -1840,7 +1851,7 @@ requirements:
     status: next
     kind: constraint
     projects: [server, ha]
-    repositories: [lumilang-ha, display-fleet]
+    repositories: [display-fleet, lumilang-ha]
     depends_on: [SEC-18, HA-80, HA-82, CLD-78]
     text: requirements/SEC-19.md
 
@@ -1858,7 +1869,7 @@ requirements:
     status: gap
     kind: constraint
     projects: [lumilang, panel, server]
-    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools, display-fleet]
+    repositories: [display-fleet, lumilang-engine, lumilang-firmware, lumilang-tools]
     depends_on: [SEC-2, FMT-13, FMT-14]
     text: requirements/SEC-21.md
 
@@ -1894,7 +1905,7 @@ requirements:
     status: done
     kind: constraint
     projects: [panel, plugins, lumilang, probe]
-    repositories: [lumilang-firmware, lumilang-engine]
+    repositories: [lumilang-engine, lumilang-firmware]
     depends_on: [SEC-2, SEC-7]
     text: requirements/SEC-30.md
 
@@ -1912,7 +1923,7 @@ requirements:
     status: next
     kind: capability
     projects: [server, panel, plugins, probe]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware, private-server]
     depends_on: [SRV-8, DEV-16, DEV-18, SEC-1, SEC-10, MGT-7, SRV-19]
     text: requirements/SRV-9.md
 
@@ -1921,7 +1932,7 @@ requirements:
     status: open
     kind: constraint
     projects: [server, panel, plugins]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware, private-server]
     depends_on: [SRV-8]
     text: requirements/SRV-19.md
 
@@ -1930,7 +1941,7 @@ requirements:
     status: next
     kind: constraint
     projects: [server, app, ha]
-    repositories: [lumilang-ha, lumilang-android, display-fleet]
+    repositories: [lumilang-android, lumilang-ha, private-server]
     depends_on: [SRV-8, SRV-16]
     text: requirements/SRV-20.md
 
@@ -1939,7 +1950,7 @@ requirements:
     status: next
     kind: capability
     projects: [server, app, ha]
-    repositories: [lumilang-android, lumilang-ha, display-fleet]
+    repositories: [display-fleet, lumilang-android, lumilang-ha, private-server]
     depends_on: [SRV-20, SRV-12]
     text: requirements/SRV-22.md
 
@@ -1948,7 +1959,7 @@ requirements:
     status: next
     kind: capability
     projects: [server, ha]
-    repositories: [lumilang-ha, display-fleet]
+    repositories: [display-fleet, lumilang-ha, private-server]
     depends_on: [SRV-12, SRV-19, HA-53, CLD-72, CLD-58, CLD-61]
     text: requirements/SRV-27.md
 
@@ -1957,7 +1968,7 @@ requirements:
     status: next
     kind: capability
     projects: [server]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [lumilang-firmware, private-server]
     depends_on: [HW-35, HW-38, CLD-75, CLD-38]
     provisional:
       when: "the lawyer review of §5.8 returns"
@@ -1970,7 +1981,7 @@ requirements:
     status: next
     kind: capability
     projects: [server]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [lumilang-firmware, private-server]
     depends_on: [SRV-28, HW-39]
     text: requirements/SRV-29.md
 
@@ -1979,7 +1990,7 @@ requirements:
     status: next
     kind: capability
     projects: [server, probe, ha]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [lumilang-firmware, private-server]
     depends_on: [SRV-28, SRV-29, CLD-75]
     text: requirements/SRV-30.md
 
@@ -1988,7 +1999,7 @@ requirements:
     status: next
     kind: capability
     projects: [server]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [lumilang-firmware, private-server]
     depends_on: [SRV-28, SRV-29, CLD-75]
     text: requirements/SRV-32.md
 
@@ -1997,34 +2008,79 @@ requirements:
     status: next
     kind: capability
     projects: [server]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [lumilang-firmware, private-server]
     depends_on: [CLD-44, CLD-75, SRV-28]
     text: requirements/SRV-33.md
+
+  - id: SRV-35
+    title: "A setup session keeps the fingerprint, every configuration tried with its outcome, failed or kept, and typed observations of each attempt"
+    status: next
+    kind: capability
+    projects: [server]
+    repositories: [lumilang-tools, private-server]
+    depends_on: [SRV-28, CLD-75, HW-34]
+    text: requirements/SRV-35.md
+
+  - id: SRV-36
+    title: "The next configuration to try comes from one interface over catalogue, learned, heuristic and AI sources; AI is budgeted and blocks setup at most for the step call's timeout"
+    status: gap
+    kind: capability
+    projects: [server]
+    repositories: [lumilang-tools, private-server]
+    depends_on: [SRV-28, CLD-44]
+    text: requirements/SRV-36.md
+
+  - id: SRV-38
+    title: "One setup session serves known and unknown boards: evidence is added to it, a perfect fingerprint match answers without a model, and without a fingerprint only text matching suggests a board"
+    status: next
+    kind: capability
+    projects: [server]
+    repositories: [lumilang-tools, private-server]
+    depends_on: [SRV-28, SRV-34, SRV-36]
+    text: requirements/SRV-38.md
 
   - id: SRV-62
     title: "The chooser asks whether the board has a touch screen whenever touch is not yet established, early by information gain when no touch part answered on I2C"
     status: next
     kind: capability
     projects: [server]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [lumilang-firmware, private-server]
     depends_on: [SRV-36, SRV-38, SRV-61]
     text: requirements/SRV-62.md
+
+  - id: SRV-63
+    title: "A shortlist the matcher returns says why it is in that order and what it ruled out, as bounded numbers and ids"
+    status: next
+    kind: capability
+    projects: [server]
+    repositories: [lumilang-tools, private-server]
+    depends_on: [SRV-36, SRV-57]
+    text: requirements/SRV-63.md
 
   - id: SRV-65
     title: The owner is asked the question that best splits the shortlist before the first drive step, and an answer reorders the candidates and never removes one except e-paper
     status: next
     kind: capability
     projects: [server, probe]
-    repositories: [lumilang-firmware, lumilang-tools]
+    repositories: [lumilang-firmware, lumilang-tools, private-server]
     depends_on: [SRV-38, SRV-62]
     text: requirements/SRV-65.md
+
+  - id: SRV-85
+    title: The owner's shape, technology, touch and size answers remove a board whose file contradicts them, and none is removed when that would leave no board
+    status: next
+    kind: capability
+    projects: [server]
+    repositories: [lumilang-tools, private-server]
+    depends_on: [SRV-63, SRV-65]
+    text: requirements/SRV-85.md
 
   - id: SRV-86
     title: The fleet API records every panel confirmation report, an install source and a key press included, and tells a first setup's code from a later change's key
     status: next
     kind: capability
     projects: [server]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [lumilang-firmware, private-server]
     depends_on: [SRV-33, SRV-35, HW-72, HW-144]
     text: requirements/SRV-86.md
 
@@ -2033,19 +2089,37 @@ requirements:
     status: next
     kind: capability
     projects: [server]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [lumilang-firmware, lumilang-tools, private-server]
     depends_on: [SRV-36, SRV-63, SRV-87, HW-29]
     hypothesis: |
       A real P4 board answers on its declared I2C pair with the parts its file lists; known only from the
       board file's declared parts (synthetic scans), no real P4 scan is in the library.
     text: requirements/SRV-89.md
 
+  - id: SRV-90
+    title: "A dense I2C bus the probe called implausible counts as weak evidence for a board whose file declares three or more of its parts there, and never rules a board out"
+    status: next
+    kind: capability
+    projects: [server, probe]
+    repositories: [lumilang-tools, private-server]
+    depends_on: [HW-80, SRV-46, SRV-89]
+    text: requirements/SRV-90.md
+
+  - id: SRV-92
+    title: "Every number, gate and switch of the board ranker and of the offer layer is a bounded parameter whose default is production's behaviour"
+    status: next
+    kind: constraint
+    projects: [server, probe]
+    repositories: [lumilang-tools, private-server]
+    depends_on: [SRV-46, SRV-87, SRV-90]
+    text: requirements/SRV-92.md
+
   - id: SRV-95
     title: "Whether some firmware here drives a board's display and touch is stated apart from whether the probe can draw on it, and a board no firmware drives names its blocker and an issue"
     status: next
     kind: capability
     projects: [server, probe, panel]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware, private-server]
     depends_on: [SRV-89, SRV-92, HW-10, HW-29, HW-64, HW-69]
     issue: 2551
     hypothesis: |
@@ -2059,7 +2133,7 @@ requirements:
     status: next
     kind: capability
     projects: [server]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [lumilang-firmware, private-server]
     depends_on: [SRV-36]
     text: requirements/SRV-97.md
 
@@ -2068,7 +2142,7 @@ requirements:
     status: done
     kind: constraint
     projects: [server]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [lumilang-firmware, private-server]
     depends_on: [SRV-28, SRV-34, SRV-36, SRV-38, HW-153]
     text: requirements/SRV-113.md
 
@@ -2077,7 +2151,7 @@ requirements:
     status: next
     kind: constraint
     projects: [server]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [lumilang-firmware, private-server]
     depends_on: [SRV-31]
     text: requirements/SRV-116.md
 
@@ -2257,7 +2331,7 @@ requirements:
 
   - id: UI-30
     title: A `line` node's needle tip is a bound value, and sweeps continuously
-    status: done
+    status: open
     kind: capability
     projects: [lumilang, panel]
     repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
@@ -2311,12 +2385,11 @@ requirements:
 
   - id: UI-42
     title: A per-item property may be computed by a small arithmetic expression
-    status: obsolete
+    status: done
     kind: constraint
     projects: [lumilang, panel]
     repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
     depends_on: [DEV-9]
-    superseded_by: UI-44
     text: requirements/UI-42.md
 
   - id: UI-43
@@ -2342,7 +2415,7 @@ requirements:
     status: done
     kind: capability
     projects: [lumilang]
-    repositories: [lumilang-engine, lumilang-tools, lumilang-ha]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-ha, lumilang-tools]
     depends_on: [UI-11, UI-61, FMT-9]
     text: requirements/UI-46.md
 
@@ -2352,7 +2425,7 @@ requirements:
     kind: capability
     projects: [lumilang, panel]
     repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
-    depends_on: [UI-35, UI-41, UI-47]
+    depends_on: [UI-35, UI-41, UI-51]
     text: requirements/UI-49.md
 
   - id: UI-50
@@ -2361,7 +2434,7 @@ requirements:
     kind: capability
     projects: [lumilang, panel]
     repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
-    depends_on: [UI-43, UI-47, UI-49, UI-35]
+    depends_on: [UI-43, UI-51, UI-49, UI-35]
     text: requirements/UI-50.md
 
   - id: UI-51
@@ -2468,7 +2541,7 @@ requirements:
     status: done
     kind: capability
     projects: [lumilang, panel]
-    repositories: [lumilang-engine, lumilang-tools]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
     depends_on: [UI-14, UI-11, REG-7, SEC-6]
     text: requirements/UI-63.md
 
@@ -2492,7 +2565,7 @@ requirements:
 
   - id: UI-66
     title: A node's looks hold while a condition does and move in and out; a tap, a hold or a change may play a one-shot motion
-    status: next
+    status: done
     kind: capability
     projects: [lumilang, panel]
     repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
@@ -2554,7 +2627,7 @@ requirements:
     status: next
     kind: constraint
     projects: [lumilang, panel]
-    repositories: [lumilang-engine, lumilang-tools]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
     depends_on: [UI-58, UI-69, UI-75, FMT-4]
     text: requirements/UI-76.md
 
@@ -2601,7 +2674,7 @@ requirements:
     status: next
     kind: capability
     projects: [lumilang]
-    repositories: [lumilang-engine, lumilang-tools, lumilang-firmware]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
     depends_on: [UI-70, UI-71, UI-60, UI-63, PLG-95, CAP-6]
     text: requirements/UI-85.md
 
@@ -2851,7 +2924,7 @@ requirements:
     status: done
     kind: constraint
     projects: [lumilang, panel]
-    repositories: [lumilang-engine, lumilang-tools]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
     depends_on: [UI-51]
     text: requirements/UI-139.md
 
@@ -2869,7 +2942,7 @@ requirements:
     status: done
     kind: constraint
     projects: [lumilang, panel]
-    repositories: [lumilang-engine, lumilang-tools]
+    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
     depends_on: [UI-139, UI-41]
     text: requirements/UI-142.md
 
@@ -3052,7 +3125,7 @@ requirements:
     status: next
     kind: capability
     projects: [probe, app]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware]
     depends_on: [WEB-16, SRV-9]
     text: requirements/WEB-19.md
 
@@ -3079,7 +3152,7 @@ requirements:
     status: gap
     kind: capability
     projects: [probe]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware]
     depends_on: [WEB-29, SRV-34]
     text: requirements/WEB-33.md
 
@@ -3088,6 +3161,19 @@ requirements:
     status: gap
     kind: capability
     projects: [probe]
-    repositories: [lumilang-firmware, display-fleet]
+    repositories: [display-fleet, lumilang-firmware]
     depends_on: [WEB-31, SRV-36, WEB-33]
     text: requirements/WEB-34.md
+
+  - id: WEB-40
+    title: Detect my board measures the decay in every session but one whose client the fleet API places in the US
+    status: gap
+    kind: constraint
+    projects: [probe, server]
+    repositories: [lumilang-firmware, private-server]
+    depends_on: [WEB-34, HW-96, SRV-28]
+    provisional:
+      when: "counsel's freedom-to-operate opinion on record v4 against US 7631176 B2 returns"
+      release: reconsider
+      revisit: "whether the decay may run for clients in the US, and whether the probe image may carry the decay code there"
+    text: requirements/WEB-40.md

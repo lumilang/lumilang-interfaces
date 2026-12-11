@@ -32,8 +32,6 @@ key-distribution and pairing flow (likely WEB-16's USB install, unconfirmed),
 replay protection (a nonce or counter per trusted key, not designed), and
 payload confidentiality (TLS plus signing is the bar). Open concern: a board
 stores its own private key and every trusted public key, a list that only
-grows, and nothing says how a small device's key storage scales. The owner
-decided on 2026-09-27 (said to be in `~/research/decisions.md`, but it is not
-there). 2026-10-04: SEC-10's identity key is the signing key, under a distinct
+grows, and nothing says how a small device's key storage scales. 2026-10-04: SEC-10's identity key is the signing key, under a distinct
 label; ECDSA P-256 is already in the TLS stack, so it adds no verifier code,
 and the C3 measurement still decides.

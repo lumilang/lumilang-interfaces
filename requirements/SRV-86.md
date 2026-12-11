@@ -2,7 +2,7 @@
 
 ## need
 
-A panel's report says a configuration was kept on its glass, by which input and from which source. The service refused source `install` (a probe handover or a USB flash) and input `button` (a key that keeps a later change, HW-144) with a 400, so the page told the panel the report was refused, the panel dropped it and counted it, and the database never held that confirmation. Later the panel's own sources `touch`, `derived` and `display` were refused the same way (400 `setup-request-invalid`, the page relays the panel's `source` as it is). The record should say: this screen works with this setup line, the person kept it, by this means, and a code typed on the first setup stays distinguishable from a key pressed on a later change.
+A panel's report says a configuration was kept on its glass, by which input and from which source. The record should say: this screen works with this setup line, the person kept it, by this means, and a code typed on the first setup stays distinguishable from a key pressed on a later change.
 
 ## accepts
 

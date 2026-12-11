@@ -19,4 +19,4 @@ The board list and every setup line come from the fleet API, so no list or line 
 
 Owner decision 2026-10-13: the list has no offline fallback. Owner decision 2026-10-17: the panel image has no compiled-in board either, so without the API the page offers none. Supersedes the line-carrying clause of WEB-29.
 
-Gap (2026-10-13): 23 of the 268 boards the service lists have no image here (19 ESP32 and 1 ESP32-C3 without a stated flash size, which need a generic esp32 and esp32c3 image the page does not publish yet; 3 ESP32-S2, for which there is no build). The page lists them as unsupported and says so. The e2e on DEV with a QEMU probe is not yet run.
+ The e2e on DEV with a QEMU probe is not yet run.

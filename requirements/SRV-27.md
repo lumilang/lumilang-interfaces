@@ -23,4 +23,4 @@ The relay does not exist yet (2026-10-07): the lab broker takes
 passwords on `disp/<id>/` topics, SRV-12's relay token, JWKS check and
 revocation are open, and SRV-19's domain is not chosen. Cheap
 experiment first: the same path on the lab broker with HA's demo
-covers.
+covers. Design: ~/research/preview-and-ha-consent-2026-10-07.md.

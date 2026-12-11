@@ -33,7 +33,7 @@ import regroot
 
 ORG = "lumilang"
 REGISTERS = ("lumilang-interfaces", "lumilang-firmware", "lumilang-engine", "lumilang-tools", "lumilang-ha",
-             "lumilang-android", "private-requirements")
+             "lumilang-android", "private-requirements", "private-server")
 ID = r"[A-Z][A-Z0-9]*-?\d+"
 ADDED = re.compile(rf"^\+[ \t]*-[ \t]*id:[ \t]*({ID})[ \t]*$", re.M)
 ANY = re.compile(rf"^[ \t]*-[ \t]*id:[ \t]*({ID})[ \t]*$", re.M)

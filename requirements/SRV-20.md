@@ -20,11 +20,11 @@ and store is our user id, so the provider stays replaceable (SRV-16).
 
 ## note
 
-Corrected 2026-10-05 (the owner): the MCP keeps AuthKit as its
+Design: ~/research/login-three-surfaces-2026-10-05.md. Corrected 2026-10-05 (the owner): the MCP keeps AuthKit as its
 authorization server; the MCP is covered by SRV-24. Lifetimes: SRV-21.
 
 Library (lumilang-fleet-api #8): the authorization server is a thin layer of
 our own on `jose`, chosen over `oidc-provider` by reading both. No
 experiment compared them.
 
-Lean dev stage (lumilang-fleet-api #14, 2026-10-05): one audience, no resource indicators and no ID token.
+Lean dev stage (lumilang-fleet-api #14, 2026-10-05): one audience, no resource indicators and no ID token; ~/research/auth-lean-2026-10-05.md.

@@ -6,7 +6,7 @@ register with the one target that holds it - a repository's own register, lumila
 private-requirements, or display-fleet for the parts not yet extracted - the hash of its renamed source entry,
 the hash it has in its target at the split, and the reason for every difference.
 
-    conservation.py check --manifest M NAME=DIR ...   [--source DIR] [--display-fleet DIR] [--ids-only]
+    conservation.py check --manifest M NAME=DIR ...   [--source DIR] [--display-fleet DIR] [--ids-only] [--now]
     conservation.py ci [--private DIR]
 
 `ci` reads the manifest from private-requirements (cloned with LUMILANG_READ_TOKEN unless --private names a
@@ -18,6 +18,12 @@ manifest id is in exactly its target, in no other, none is missing, the counts p
 and, without --ids-only, every entry's hash equals the manifest's (a different one is listed). --source re-derives
 the source hashes from the renamed source register and --display-fleet the hashes of the entries that stay there,
 so the manifest itself is checked. Ids a target added after the split are counted, never a fault.
+
+An entry's `after_split` lists what happened to it since, in order: {"action": "moved", "to": REGISTER, "reason"},
+{"action": "removed", "reason"} or {"action": "merged", "into": ID, "reason"}. `--now` (and `ci` on main) checks
+each id against that history: a moved id is in its new register only, a removed or merged one is in none, a
+merged one's survivor is held somewhere, and every event names its reason; the counts then add up to the source
+count with removed and merged ids as their own rows.
 Exit 0 conserved, 1 not, 2 an input could not be read.
 @req REG-1
 """
@@ -51,8 +57,52 @@ def load(directory):
     return {e["id"]: e for e in entries}
 
 
-def check(manifest, registers, source=None, display_fleet=None, ids_only=False):
-    """Fault lines, and the count per target."""
+ACTIONS = {"moved": "to", "removed": None, "merged": "into"}
+
+
+def history_faults(rid, item, entries):
+    """Why an entry's after_split history is malformed: an unknown action, a missing field or reason."""
+    out = []
+    for event in item.get("after_split", []):
+        action = event.get("action")
+        if action not in ACTIONS:
+            out.append(f"{rid}: after_split action {action!r} is none of {', '.join(ACTIONS)}")
+            continue
+        if not str(event.get("reason", "")).strip():
+            out.append(f"{rid}: {action} with no reason")
+        field = ACTIONS[action]
+        if field and not event.get(field):
+            out.append(f"{rid}: {action} names no {field!r}")
+        if action == "merged" and event.get("into") == rid:
+            out.append(f"{rid}: merged into itself")
+    return out
+
+
+def now_target(item):
+    """Where an entry is held after its history: a register name, or "removed" or "merged"."""
+    target = item["target"]
+    for event in item.get("after_split", []):
+        action = event.get("action")
+        target = event.get("to") if action == "moved" else action if action in ACTIONS else target
+    return target
+
+
+def survivor(rid, entries, seen=()):
+    """The id a merged entry ends in, following merges; None when the chain ends in a removal or loops."""
+    item = entries.get(rid)
+    if item is None:
+        return rid  # an id added after the split
+    state = now_target(item)
+    if state == "removed" or rid in seen:
+        return None
+    if state != "merged":
+        return rid
+    into = [e["into"] for e in item.get("after_split", []) if e.get("action") == "merged"][-1]
+    return survivor(into, entries, (*seen, rid))
+
+
+def check(manifest, registers, source=None, display_fleet=None, ids_only=False, now=False):
+    """Fault lines, and the count per target. `now` applies each entry's after_split history."""
     out = []
     entries = manifest["entries"]
     loaded = {name: load(directory) for name, directory in registers.items()}
@@ -64,17 +114,28 @@ def check(manifest, registers, source=None, display_fleet=None, ids_only=False):
             where.setdefault(rid, []).append(name)
     counts = {}
     for rid, item in entries.items():
-        target = item["target"]
+        out += history_faults(rid, item, entries)
+        target = now_target(item) if now else item["target"]
         counts[target] = counts.get(target, 0) + 1
+        if target in ("removed", "merged"):
+            held = sorted(name for name in where.get(rid, []) if name != "display-fleet")
+            if held:
+                out.append(f"{rid}: {target} since the split, still in {', '.join(held)}")
+            if target == "merged":
+                end = survivor(rid, entries)
+                if end is None:
+                    out.append(f"{rid}: merged into a chain that ends in a removal or loops")
+                elif end in entries and now_target(entries[end]) in loaded and end not in where:
+                    out.append(f"{rid}: merged into {end}, which no register holds")
+            continue
         found = [name for name in where.get(rid, []) if name != "display-fleet" or target == "display-fleet"]
         if target in loaded and target not in found:
             out.append(f"{rid}: missing from {target}")
         others = sorted(set(found) - {target})
         if others:
             out.append(f"{rid}: belongs to {target}, also in {', '.join(others)}")
-        if target in loaded and target in found and not ids_only:
-            now = entry_hash(loaded[target][rid])
-            if now != item["target_sha"]:
+        if target in loaded and target in found and not ids_only and not now:
+            if entry_hash(loaded[target][rid]) != item["target_sha"]:
                 out.append(f"{rid}: its text or metadata in {target} differs from the split")
             if item["target_sha"] != item["source_sha"] and not item.get("changes"):
                 out.append(f"{rid}: differs from its source with no reason in the manifest")
@@ -140,12 +201,15 @@ def run_ci(private):
         landed = {r for r in refs if on_main(r, refs[r], tmp / "history" / r)}
         for r in sorted(set(refs) - landed):
             print(f"{r}: its split {refs[r][:10]} is not on main yet; checked at the split, not on main")
+        # Registers an entry moved to after the split (one extracted later, such as private-server), read on main.
+        later = sorted({now_target(item) for item in manifest["entries"].values()} - set(refs) -
+                       {"removed", "merged", "display-fleet"})
         for label, ref_of, ids_only in (("at the split", lambda r: refs[r], False), ("on main", lambda r: "main", True)):
-            names = refs if label == "at the split" else landed
+            names = refs if label == "at the split" else [*landed, *later]
             registers = {r: fetch(r, ref_of(r), tmp / label.replace(" ", "-") / r) for r in names}
             if label == "on main":  # a register whose split has not landed is still read at its split
                 registers.update({r: str(tmp / "at-the-split" / r) for r in set(refs) - landed})
-            found, counts, _added = check(manifest, registers, ids_only=ids_only)
+            found, counts, _added = check(manifest, registers, ids_only=ids_only, now=label == "on main")
             print(f"{label}: " + ", ".join(f"{t} {c}" for t, c in sorted(counts.items())) +
                   f"; sum {sum(counts.values())} of {manifest['count']}")
             for line in found:
@@ -164,6 +228,7 @@ def main():
     run.add_argument("--source")
     run.add_argument("--display-fleet")
     run.add_argument("--ids-only", action="store_true")
+    run.add_argument("--now", action="store_true", help="apply each entry's after_split history")
     run.add_argument("registers", nargs="+", metavar="NAME=DIR")
     ci = sub.add_parser("ci")
     ci.add_argument("--private")
@@ -172,11 +237,12 @@ def main():
         sys.exit(run_ci(args.private))
     manifest = json.loads(Path(args.manifest).read_text())
     registers = dict(item.split("=", 1) for item in args.registers)
-    found, counts, added = check(manifest, registers, args.source, args.display_fleet, args.ids_only)
+    found, counts, added = check(manifest, registers, args.source, args.display_fleet, args.ids_only, args.now)
     print(f"source: {manifest['count']} ids ({manifest['source']})")
     for target, count in sorted(counts.items()):
         note = f", {added[target]} added since the split" if added.get(target) else ""
-        checked = "checked" if target in registers or (target == "display-fleet" and args.display_fleet) else \
+        checked = "since the split, held nowhere" if target in ("removed", "merged") else \
+            "checked" if target in registers or (target == "display-fleet" and args.display_fleet) else \
             "counted from the manifest"
         print(f"  {target:<22} {count:>5}  ({checked}{note})")
     print(f"  {'sum':<22} {sum(counts.values()):>5}")

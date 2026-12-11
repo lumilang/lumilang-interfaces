@@ -17,4 +17,3 @@ The cloud relay is the main broker, served with TLS and client certificates, and
 
 Domain not chosen yet. The relay is the main broker (decided 2026-10-04, concept T2); the domain, the operator country (#1225, SRV-17) and the numbers of T6 stay open. `reqtrace impact SRV-19` lists every requirement to revisit once the name exists.
 
-Operator CH, hosting Europe (provider and country open). The EU representative (DSA, GDPR) and whether the relay is a paid feature are open.
