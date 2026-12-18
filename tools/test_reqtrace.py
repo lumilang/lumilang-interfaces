@@ -472,6 +472,28 @@ def test_scan_reaches_build_files():
     ok(not reqtrace.scannable(root / "notes.txt"), "a plain .txt stays outside the scan")
 
 
+def test_vendored_copy_is_not_stray():
+    """A pinned copy of another repository's code (`vendored:`) carries that repository's markers: not stray here."""
+    import subprocess
+    root, marker = tree(), "@" + "req"
+    (root / "src").mkdir()
+    (root / "vendor" / "tools").mkdir(parents=True)
+    (root / "src" / "a.ts").write_text(f"// {marker} T-1\n")
+    (root / "vendor" / "tools" / "b.js").write_text(f"// {marker} T-2\n")
+    (root / "loose.js").write_text(f"// {marker} T-3\n")
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
+    kept = reqtrace.ROOT, reqtrace.SCAN_DIRS, reqtrace.VENDORED
+    try:
+        reqtrace.ROOT, reqtrace.SCAN_DIRS = root, ["src"]
+        reqtrace.VENDORED = ()
+        ok({s[0] for s in reqtrace.stray_markers()} == {"vendor/tools/b.js", "loose.js"}, "without vendored: both are stray")
+        reqtrace.VENDORED = ("vendor/",)
+        ok([s[0] for s in reqtrace.stray_markers()] == ["loose.js"], "vendored: the copy is left to its own register")
+    finally:
+        reqtrace.ROOT, reqtrace.SCAN_DIRS, reqtrace.VENDORED = kept
+
+
 def test_register_shape():
     messy = ROOT_HEAD + """requirements:
 
@@ -576,6 +598,7 @@ def main():
     test_dangling_references_handles_a_list_superseded_by()
     test_unscanned_code_paths()
     test_scan_reaches_config_and_markdown()
+    test_vendored_copy_is_not_stray()
     test_scan_reaches_build_files()
     test_register_shape()
     print(f"ok — {checks} checks")

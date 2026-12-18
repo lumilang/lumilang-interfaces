@@ -79,6 +79,9 @@ IS_SHARED = regroot.SHARED is None
 # A repository whose register holds requirements whose code lives elsewhere (`code: false`) traces nothing itself.
 TRACES_CODE = regroot.CONFIG.get("code", True)
 SCAN_DIRS = list(regroot.CONFIG.get("scan") or [])
+# Directories holding another repository's pinned copy (`vendored:`): their markers belong to that repository's
+# register, so this one neither scans them nor reports them as stray.
+VENDORED = tuple(d.rstrip("/") + "/" for d in regroot.CONFIG.get("vendored") or [])
 # Each root and extension holds code, not prose about it (a hook, skill, manifest, benchmark
 # record, lumilang_*.inc, sdkconfig fragment): a marker outside the scan reads as traced and counts nothing.
 # In .md only an HTML comment is a marker (MD_MARKER); prose there names ids freely (#436).
@@ -861,7 +864,7 @@ def stray_markers():
     loaded = {p.resolve() for p in LOADED}
     out = []
     for rel in r.stdout.splitlines():
-        if not rel or rel.startswith(scanned) or rel in scanned_files or rel == "requirements.yml" or (
+        if not rel or rel.startswith(scanned) or rel in scanned_files or rel == "requirements.yml" or rel.startswith(VENDORED) or (
                 SHARED_REG and (ROOT / rel).resolve().is_relative_to(SHARED_REG.parent)):
             continue
         out += [(rel, n, rid) for rid, n, _k, _t in code_markers(ROOT / rel, loaded)]
