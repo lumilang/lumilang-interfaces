@@ -12,7 +12,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   register:
-    runs-on: [self-hosted, lumilang]
+    # Our runners for trusted code, GitHub's for a fork's pull request (lumilang/.github README, Runner choice).
+    runs-on: ${{ (contains(fromJSON('["push","schedule","workflow_dispatch","merge_group"]'), github.event_name) || (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","lumilang"]') || 'ubuntu-latest' }}
     timeout-minutes: 10
     env:
       LUMILANG_READ_TOKEN: ${{ secrets.LUMILANG_READ_TOKEN }}
@@ -40,10 +41,11 @@ jobs:
         timeout-minutes: 3
         env: {GITHUB_BASE_REF: "${{ github.base_ref }}"}
         run: python3 tools/reqidcheck.py check
+      - uses: lumilang/.github/actions/needs-secret@v1.1.0
+        with: {name: LUMILANG_READ_TOKEN, value: "${{ secrets.LUMILANG_READ_TOKEN }}"}
       - name: The private register, read to check against
         timeout-minutes: 3
         run: |
-          [ -n "$LUMILANG_READ_TOKEN" ] || { echo "::error::LUMILANG_READ_TOKEN is empty: the leak check cannot read the private register"; exit 1; }
           rm -rf "$RUNNER_TEMP/private"
           git -c credential.helper='!f() { echo username=x-access-token; echo "password=$LUMILANG_READ_TOKEN"; }; f' \
             clone -q --depth 1 https://github.com/lumilang/private-requirements.git "$RUNNER_TEMP/private"
