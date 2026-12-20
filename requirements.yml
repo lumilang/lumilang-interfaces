@@ -586,6 +586,15 @@ requirements:
     depends_on: [DEV-9, CAP-6]
     text: requirements/DEV-21.md
 
+  - id: DEV-22
+    title: "The panel never leaks memory: free memory returns to the same level after any amount of use"
+    status: gap
+    kind: constraint
+    projects: [panel, plugins]
+    repositories: [lumilang-engine]
+    depends_on: [CAP-6]
+    text: requirements/DEV-22.md
+
   - id: DEV-23
     title: "Memory is only read and written where it belongs: no out-of-bounds access, use after free or unchecked outside index"
     status: gap
@@ -2514,7 +2523,7 @@ requirements:
     status: done
     kind: capability
     projects: [lumilang, panel]
-    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    repositories: [lumilang-engine, lumilang-tools]
     depends_on: [UI-50, UI-51, UI-55, UI-49, CAP-1]
     text: requirements/UI-59.md
 
@@ -2826,6 +2835,15 @@ requirements:
     depends_on: [UI-100, UI-57, SEC-7]
     text: requirements/UI-106.md
 
+  - id: UI-107
+    title: A number field types on the panel's number pad and enter reports a number inside its range, or nothing
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine]
+    depends_on: [UI-106]
+    text: requirements/UI-107.md
+
   - id: UI-111
     title: System back dismisses the topmost tap-outside layer as a tap on its scrim, and leaves any other to the app
     status: done
@@ -2897,7 +2915,7 @@ requirements:
     status: done
     kind: capability
     projects: [lumilang, panel]
-    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    repositories: [lumilang-engine, lumilang-tools]
     depends_on: [UI-44]
     text: requirements/UI-133.md
 
@@ -2924,7 +2942,7 @@ requirements:
     status: done
     kind: constraint
     projects: [lumilang, panel]
-    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    repositories: [lumilang-engine, lumilang-tools]
     depends_on: [UI-51]
     text: requirements/UI-139.md
 
@@ -2942,7 +2960,7 @@ requirements:
     status: done
     kind: constraint
     projects: [lumilang, panel]
-    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    repositories: [lumilang-engine, lumilang-tools]
     depends_on: [UI-139, UI-41]
     text: requirements/UI-142.md
 
@@ -3021,12 +3039,21 @@ requirements:
     depends_on: [UI-59, UI-93]
     text: requirements/UI-181.md
 
+  - id: UI-196
+    title: A control held to act, such as a talk button, is never left on after its press ends or its control goes
+    status: done
+    kind: capability
+    projects: [lumilang, panel]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-91, PLG-102]
+    text: requirements/UI-196.md
+
   - id: UI-197
     title: A button's press delivers tap, hold and repeat in one stated order, and a press taken away delivers none
     status: done
     kind: capability
     projects: [lumilang, panel]
-    repositories: [lumilang-engine, lumilang-firmware]
+    repositories: [lumilang-engine]
     depends_on: [UI-57, UI-108, UI-196]
     text: requirements/UI-197.md
 
@@ -3053,7 +3080,7 @@ requirements:
     status: done
     kind: capability
     projects: [lumilang, panel]
-    repositories: [lumilang-engine, lumilang-firmware, lumilang-tools]
+    repositories: [lumilang-engine, lumilang-tools]
     depends_on: [UI-198, FMT-16]
     text: requirements/UI-207.md
 
