@@ -17,6 +17,7 @@ can be judged on it and the floor can be lowered step by step.
 - two runs of one tree at one checkout path print the same figures; the path itself moves flash by tens of bytes, so figures are compared within CI or within one lab
 - CI's esp32c3-4mb and esp32s3-4mb panel legs measure in full on every push to main and scheduled run, and on a pull request that touches `lumilang/minimal/` or carries `run-perf-gates`; another pull request that changes what the image reads (the engine pin, LVGL's patches and settings included) links each leg's chip at the shipped optimisation only (`measure --link-only`, no QEMU run), so `minimal_flash` is measured for esp32c3 and esp32s3
 - the size report shows the totals measured main to head on a pull request, `minimal_flash` per chip first in its summary table beside the shipped images' LumiLang + LVGL code, publishes all three on main, and gates none (`tools/sizereport.py`)
+- `measure` also links the Home Assistant cards build (arm `ha`): the minimal image with the parts that every `lumilang/examples/ha_widgets*` variant needs to draw, still and after a tap and a drag, as the full engine draws it [host], named once in `lumilangmin.HA_CARDS`; it is recorded as `minimal_flash_ha` per chip, linked by every leg that links `minimal_flash` and shown in the size report beside it
 - `python3 tools/lumilangmin.py parts` prints what each part costs: the minimal image with that part alone kept, less the minimal image
 
 ## note
