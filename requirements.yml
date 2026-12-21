@@ -855,7 +855,7 @@ requirements:
     text: requirements/FMT-24.md
 
   - id: FMT-25
-    title: Language words are kebab-case everywhere, and the checker moves paint written on a node into its style
+    title: Language words are kebab-case everywhere, and paint written on a node draws as its style does
     status: done
     kind: capability
     projects: [lumilang]
