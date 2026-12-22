@@ -121,18 +121,29 @@ def allocated(table):
     return set().union(*map(set, table.get("registers", {}).values()))
 
 
+def register_ids(ref):
+    """Ids in `ref`'s requirements.yml; none when it has none (a register new on this branch)."""
+    shown = subprocess.run(["git", "-C", str(regroot.ROOT), "show", f"{ref}:requirements.yml"], capture_output=True, text=True)
+    return set(ANY.findall(shown.stdout)) if shown.returncode == 0 else set()
+
+
+def new_ids(added, table, on_main):
+    """What this branch allocates: neither an id the split handed out nor one this register's main holds, which a branch
+    stacked on an older one carries after merging main."""
+    return added - allocated(table) - on_main
+
+
 def cmd_check(_args):
     table = ids_table()
     moved = added_here() & allocated(table)
-    mine = added_here() - moved
+    mine = new_ids(added_here(), table, register_ids("origin/main"))
     if moved:
         print(f"reqidcheck: {len(moved)} id(s) this branch adds were allocated at the split and only change register")
     if not mine:
         print("reqidcheck: this branch allocates no new requirement id")
         return 0
     base = "origin/" + (os.environ.get("GITHUB_BASE_REF") or "main")
-    shown = subprocess.run(["git", "-C", str(regroot.ROOT), "show", f"{base}:requirements.yml"], capture_output=True, text=True)
-    own_main = set(ANY.findall(shown.stdout)) if shown.returncode == 0 else set()  # a register new on this branch
+    own_main = register_ids(base)
     branch = os.environ.get("GITHUB_HEAD_REF") or git("rev-parse", "--abbrev-ref", "HEAD").strip()
     elsewhere = live_ids(regroot.REPOSITORY)
     elsewhere.update(open_pull_ids(branch))
@@ -168,6 +179,9 @@ def cmd_selftest(_args):
     moved = {"HW-12", "HW-400"} - allocated({"registers": {"lumilang-ha": ["HW-12"], "lumilang-engine": ["UI-1"]}})
     bad += moved != {"HW-400"}
     print(f"{'ok  ' if moved == {'HW-400'} else 'FAIL'} an id the split allocated only moves; a new one is checked: {sorted(moved)}")
+    carried = new_ids({"HW-215", "HW-401"}, {}, {"HW-215"})
+    bad += carried != {"HW-401"}
+    print(f"{'ok  ' if carried == {'HW-401'} else 'FAIL'} an id main holds, carried by a merge of main, is not allocated: {sorted(carried)}")
     found = ADDED.findall("+  - id: UI-7\n   - id: UI-8\n+  - id: D2\n")
     bad += found != ["UI-7", "D2"]
     print(f"{'ok  ' if found == ['UI-7', 'D2'] else 'FAIL'} an added id line is read from a diff: {found}")
