@@ -1928,7 +1928,7 @@ requirements:
     text: requirements/SEC-32.md
 
   - id: SEC-35
-    title: "What reaches a home through the cloud controls nothing until a signed-in person approves it inside Home Assistant, and no permission to control is kept"
+    title: "What reaches a home through the cloud controls nothing until a person there approves it, inside Home Assistant where the home has one, and no permission to control is kept"
     status: next
     kind: constraint
     projects: [server, ha]
