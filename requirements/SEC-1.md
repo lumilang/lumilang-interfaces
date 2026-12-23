@@ -25,4 +25,4 @@ Assistant (PLG-95) is plain http only when Home Assistant serves no
 https, never a downgrade when it does, and lumilang-ha raises a
 repair issue recommending HTTPS. Nothing else here changes.
 
-2026-10-04: key protection comes in tiers (research/cloud-onboarding-concept-2026-10-04.md, section 9): the default DIY board resists a stolen server and a stolen certificate (blast radius one device, owner revocation, SEC-12), not physical possession. The second accept stays unmet and is named so; DEV-26 is the tier that narrows it.
+2026-10-04: key protection comes in tiers (research/cloud-onboarding-concept-2026-10-04.md, section 9): the default DIY board resists a stolen server and a stolen certificate (blast radius one device, owner revocation, SEC-12), not physical possession. The accept on credentials at rest stays unmet and is named so; DEV-26 is the tier that narrows it.
