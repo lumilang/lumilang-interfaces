@@ -1,4 +1,4 @@
-# SEC-8 — A board acts only on messages a trusted key signed, and signs its own the same way
+# SEC-8 — Through a cloud broker a board acts only on messages a trusted key signed, and signs its own; on the home's own broker neither is asked for
 
 ## need
 
@@ -8,7 +8,8 @@ able to produce a message a board will act on. Control points (Home Assistant
 and the like) each hold a keypair, and a board acts only on a control message
 signed by a trusted key. A board also signs its own outgoing messages (health,
 emits, events), so a compromised broker cannot inject a fake "the keypad was
-tapped". A narrow operator keypair may sign one message type (a notification
+tapped". None of this is asked for on a broker inside the home: the person there is
+trusted, and a key nobody set up must not stop a panel. A narrow operator keypair may sign one message type (a notification
 banner) with fixed, limited power, never a control verb or an emit binding.
 
 Integrity and authorization are guaranteed; confidentiality and availability
@@ -19,14 +20,16 @@ pattern from images to messages.
 
 ## accepts
 
-- a board acts on a control message only if its signature verifies against a public key in the board's trust list; an unsigned message, or one signed by a key not in that list, produces no control effect
-- a board's own outgoing health and event messages carry the board's signature, verifiable against a key it publishes, so a compromised broker cannot inject a message in the board's name
+- on a broker outside the home a board acts on a control message only if its signature verifies against a public key in the board's trust list; an unsigned message, or one signed by a key not in that list, produces no control effect
+- on a broker outside the home a board's own outgoing health and event messages carry the board's signature, verifiable against a key it publishes, so a compromised broker cannot inject a message in the board's name
+- on a broker inside the home an unsigned screen, value or control message works, with no key to set up (test)
+- a board cannot be brought to take unsigned messages from a broker outside the home by anything that broker sends (test)
 - an operator key's signature is accepted for the one message type the firmware defines for it, and the firmware refuses to let that signature satisfy a control verb or bind an emit
-- a chosen unsigned or wrongly-signed test message never produces the effect it names, whatever the attacker who forged it controls on the broker side
+- on a broker outside the home a chosen unsigned or wrongly-signed test message never produces the effect it names, whatever the attacker who forged it controls on the broker side
 
 ## note
 
-Not decided here, on purpose: the signature algorithm (Ed25519 against OTA-2's
+2026-12-23: signatures are for brokers outside the home only. Not decided here, on purpose: the signature algorithm (Ed25519 against OTA-2's
 RSA-3072; it needs a measured verify cost on the esp32c3), the
 key-distribution and pairing flow (likely WEB-16's USB install, unconfirmed),
 replay protection (a nonce or counter per trusted key, not designed), and
