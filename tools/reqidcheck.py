@@ -8,7 +8,8 @@ other places an id can live:
   - `ids.json` beside this tool: every public register's ids and, per prefix, the highest number any register
     has used, private ones included; an id at or below that floor was handed out once and is never reused;
   - each register's `requirements.yml` on its default branch, read through the GitHub API;
-  - the `requirements.yml` additions of every open pull request in those repositories.
+  - the `requirements.yml` additions of every open pull request in those repositories, except one whose head this
+    branch has merged: a branch that lands several pull requests carries their ids.
 
     reqidcheck check      the ids this branch adds are free everywhere
     reqidcheck show       the ids this branch adds
@@ -83,12 +84,22 @@ def live_ids(skip):
             for name in REGISTERS if name != skip}
 
 
+def contains(head):
+    """This branch holds the commit `head`; a commit this clone never fetched is not held."""
+    return subprocess.run(["git", "-C", str(regroot.ROOT), "merge-base", "--is-ancestor", head, "HEAD"], capture_output=True).returncode == 0
+
+
+def own_pull(repository, pull, skip_branch, held=contains):
+    """The pull request is this branch's own, or this branch has merged its head: its ids are then this branch's, not a rival's."""
+    return repository == regroot.REPOSITORY and (pull["head"]["ref"] == skip_branch or held(pull["head"]["sha"]))
+
+
 def open_pull_ids(skip_branch):
-    """{"repo#N": ids its requirements.yml adds} for every open pull request but this branch's own."""
+    """{"repo#N": ids its requirements.yml adds} for every open pull request but this branch's own and those it has merged."""
     out = {}
     for name in REGISTERS:
         for pull in api(f"repos/{ORG}/{name}/pulls?state=open&per_page=100"):
-            if name == regroot.REPOSITORY and pull["head"]["ref"] == skip_branch:
+            if own_pull(name, pull, skip_branch):
                 continue
             for changed in api(f"repos/{ORG}/{name}/pulls/{pull['number']}/files?per_page=100"):
                 if changed["filename"] == "requirements.yml":
@@ -182,6 +193,13 @@ def cmd_selftest(_args):
     carried = new_ids({"HW-215", "HW-401"}, {}, {"HW-215"})
     bad += carried != {"HW-401"}
     print(f"{'ok  ' if carried == {'HW-401'} else 'FAIL'} an id main holds, carried by a merge of main, is not allocated: {sorted(carried)}")
+    here, merged = regroot.REPOSITORY, {"head": {"ref": "one", "sha": "aaa"}}
+    for what, answer, expect in [
+            ("a pull request whose head this branch has merged is no rival", own_pull(here, merged, "train", {"aaa"}.__contains__), True),
+            ("one whose newer head it has not merged still is", own_pull(here, merged, "train", {"bbb"}.__contains__), False),
+            ("one of another repository always is", own_pull("another", merged, "one", {"aaa"}.__contains__), False)]:
+        bad += answer != expect
+        print(f"{'ok  ' if answer == expect else 'FAIL'} {what}")
     found = ADDED.findall("+  - id: UI-7\n   - id: UI-8\n+  - id: D2\n")
     bad += found != ["UI-7", "D2"]
     print(f"{'ok  ' if found == ['UI-7', 'D2'] else 'FAIL'} an added id line is read from a diff: {found}")
