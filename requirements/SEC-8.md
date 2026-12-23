@@ -25,7 +25,7 @@ pattern from images to messages.
 - on a broker inside the home an unsigned screen, value or control message works, with no key to set up (test)
 - a board cannot be brought to take unsigned messages from a broker outside the home by anything that broker sends (test)
 - an operator key's signature is accepted for the one message type the firmware defines for it, and the firmware refuses to let that signature satisfy a control verb or bind an emit
-- a chosen unsigned or wrongly-signed test message never produces the effect it names, whatever the attacker who forged it controls on the broker side
+- on a broker outside the home a chosen unsigned or wrongly-signed test message never produces the effect it names, whatever the attacker who forged it controls on the broker side
 
 ## note
 

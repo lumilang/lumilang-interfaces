@@ -12,7 +12,7 @@ A screen, a tap or a command can reach a home from the lumilang.ai site, a conne
 - an approval holds for one link and one panel; the same link on another panel and another link on the same panel stay blocked (test)
 - an approval ends 1 hour after the last message of its link; a heartbeat, a reconnect and a refused attempt do not count as one (test with a moved clock)
 - an approval ends at once on reject, on revoke, at the end of the link and at a restart of Home Assistant (a test for each)
-- no permission to control is written down on either side, in Home Assistant, a panel or the cloud, a backup included; a search of the stored files after an approval and after a confirmation (HA-103) finds none, and after a restart nothing is allowed (test)
+- no permission to control is written down on either side, in Home Assistant, a panel or the cloud, a backup included; a grant's id in the cloud (HA-53) permits nothing; a search of the stored files after an approval and after a confirmation (HA-103) finds none, and after a restart nothing is allowed (test)
 - someone holding another person's cloud login, or the whole cloud, gains no control of a home: a test plays a hostile hub that knows every id and credential the cloud keeps, and with no approval running no service is called
 - control reaches a panel from the cloud only through that panel's own Home Assistant: no broker login of a public service may write a panel's control line (a check of the broker's rights in CI)
 - what opens the home asks for its own confirmation under a running approval too, and only a finger at the panel answers it, never a touch sent from outside (HA-103, test)
