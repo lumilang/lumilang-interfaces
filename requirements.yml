@@ -945,7 +945,7 @@ requirements:
     text: requirements/HA-40.md
 
   - id: HA-41
-    title: The trusted account app signs the events of the screens it shows, including unaccepted MCP designs, and Home Assistant runs only a declared verb from a known key
+    title: "The account app signs the events of the screens it shows, unaccepted MCP designs included, and Home Assistant runs only a declared verb from a known key while a person's approval there runs"
     status: next
     kind: capability
     projects: [ha, panel]
@@ -954,7 +954,7 @@ requirements:
     text: requirements/HA-41.md
 
   - id: HA-53
-    title: "A widget version controls a person's entities from outside Home Assistant only through a grant made in Home Assistant, per version and entity, which either side revokes"
+    title: "A widget version controls a person's entities from outside Home Assistant only through a grant made in Home Assistant, per version and entity, which ends by itself and either side revokes"
     status: next
     kind: constraint
     projects: [ha, server]
@@ -1818,7 +1818,7 @@ requirements:
     text: requirements/SEC-7.md
 
   - id: SEC-8
-    title: A board acts only on messages a trusted key signed, and signs its own the same way
+    title: "Through a cloud broker a board acts only on messages a trusted key signed, and signs its own; on the home's own broker neither is asked for"
     status: next
     kind: constraint
     projects: [panel, server]
@@ -1926,6 +1926,15 @@ requirements:
     repositories: [lumilang-engine, lumilang-firmware]
     depends_on: [SEC-20, UI-162, UI-106, UI-57]
     text: requirements/SEC-32.md
+
+  - id: SEC-35
+    title: "What reaches a home through the cloud controls nothing until a signed-in person approves it inside Home Assistant, and no permission to control is kept"
+    status: next
+    kind: constraint
+    projects: [server, ha]
+    repositories: [lumilang-ha, private-server]
+    depends_on: [SEC-8, SEC-19, CLD-77, CLD-79, HA-41, HA-53]
+    text: requirements/SEC-35.md
 
   - id: SRV-9
     title: A board is registered to one account under the id derived from its own key and a certificate for that key
