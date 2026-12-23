@@ -352,7 +352,7 @@ requirements:
     text: requirements/CAP-11.md
 
   - id: CAP-15
-    title: A GPU host draws LumiLang's sunk polygons and 3D scenes where and in the order the CPU draws them
+    title: A GPU host draws a whole LumiLang frame from one ordered list, where and in the order the CPU draws it
     status: gap
     kind: capability
     projects: [lumilang]
