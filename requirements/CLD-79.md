@@ -14,4 +14,4 @@ The temporary link, whose address alone authenticates, is a workaround for now. 
 
 ## note
 
-2026-12-23: the target is 60 minutes without use and 2 hours in total. Not built yet: the service still ends an unused link after 10 minutes and an idle one after 30. Provisional: expires when the account sign-in lands (SRV-24). Design: docs/architecture/mcp-ha-bridge.md. Not a login: it builds no account features.
+2026-12-23: 1 hour and 2 hours decided; the service still ends an unused link after 10 minutes and an idle one after 30. Provisional: expires when the account sign-in lands (SRV-24). Design: docs/architecture/mcp-ha-bridge.md. Not a login: it builds no account features.
