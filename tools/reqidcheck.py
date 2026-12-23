@@ -8,7 +8,8 @@ other places an id can live:
   - `ids.json` beside this tool: every public register's ids and, per prefix, the highest number any register
     has used, private ones included; an id at or below that floor was handed out once and is never reused;
   - each register's `requirements.yml` on its default branch, read through the GitHub API;
-  - the `requirements.yml` additions of every open pull request in those repositories.
+  - the `requirements.yml` additions of every open pull request in those repositories, except the entries, id
+    and title, this branch carries from one it has merged: a branch that lands several pull requests holds their ids.
 
     reqidcheck check      the ids this branch adds are free everywhere
     reqidcheck show       the ids this branch adds
@@ -25,6 +26,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -37,6 +39,7 @@ REGISTERS = ("lumilang-interfaces", "lumilang-firmware", "lumilang-engine", "lum
 ID = r"[A-Z][A-Z0-9]*-?\d+"
 ADDED = re.compile(rf"^\+[ \t]*-[ \t]*id:[ \t]*({ID})[ \t]*$", re.M)
 ANY = re.compile(rf"^[ \t]*-[ \t]*id:[ \t]*({ID})[ \t]*$", re.M)
+ENTRY = re.compile(rf"^[ \t]*-[ \t]*id:[ \t]*({ID})[ \t]*\n(?:(?![ \t]*-[ \t]*id:).*\n)*?[ \t]*title:[ \t]*(.*)$", re.M)
 SPLIT = re.compile(r"([A-Z][A-Z0-9]*?)-?(\d+)$")
 
 
@@ -83,16 +86,37 @@ def live_ids(skip):
             for name in REGISTERS if name != skip}
 
 
-def open_pull_ids(skip_branch):
-    """{"repo#N": ids its requirements.yml adds} for every open pull request but this branch's own."""
-    out = {}
+def contains(head, root):
+    """This branch holds the commit `head`; a commit this clone never fetched is not held."""
+    return subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", head, "HEAD"], capture_output=True).returncode == 0
+
+
+def entries(ref, root):
+    """{id: title} of `ref`'s requirements.yml."""
+    shown = subprocess.run(["git", "-C", str(root), "show", f"{ref}:requirements.yml"], capture_output=True, text=True)
+    return dict(ENTRY.findall(shown.stdout)) if shown.returncode == 0 else {}
+
+
+def carried_ids(head, root):
+    """The ids of a pull request this branch has merged whose own entries, id and title, are still here: one allocation, not two.
+    An entry dropped or replaced by another meaning stays its pull request's, so a second use of its id is still refused."""
+    if not contains(head, root):
+        return set()
+    here = entries("HEAD", root)
+    return {rid for rid, title in entries(head, root).items() if here.get(rid) == title}
+
+
+def open_pull_ids(skip_branch, ask=None, root=regroot.ROOT, repository=regroot.REPOSITORY):
+    """{"repo#N": ids its requirements.yml adds} for every open pull request but this branch's own, less what this branch carries of it."""
+    ask, out = ask or api, {}
     for name in REGISTERS:
-        for pull in api(f"repos/{ORG}/{name}/pulls?state=open&per_page=100"):
-            if name == regroot.REPOSITORY and pull["head"]["ref"] == skip_branch:
+        for pull in ask(f"repos/{ORG}/{name}/pulls?state=open&per_page=100"):
+            if name == repository and pull["head"]["ref"] == skip_branch:
                 continue
-            for changed in api(f"repos/{ORG}/{name}/pulls/{pull['number']}/files?per_page=100"):
+            for changed in ask(f"repos/{ORG}/{name}/pulls/{pull['number']}/files?per_page=100"):
                 if changed["filename"] == "requirements.yml":
-                    out[f"{name}#{pull['number']}"] = set(ADDED.findall(changed.get("patch") or ""))
+                    ids = set(ADDED.findall(changed.get("patch") or ""))
+                    out[f"{name}#{pull['number']}"] = ids - carried_ids(pull["head"]["sha"], root) if ids and name == repository else ids
     return out
 
 
@@ -160,6 +184,50 @@ def cmd_show(_args):
     return 0
 
 
+def merged_pull_cases():
+    """(what, rival ids found, rival ids expected) of a branch that merged pull requests, on a small real repository."""
+    home, cases = "lumilang-firmware", []
+    with tempfile.TemporaryDirectory() as scratch:
+        def run(*args):
+            return subprocess.run(["git", "-C", scratch, "-c", "user.name=t", "-c", "user.email=t@example.test", *args],
+                                  capture_output=True, text=True, check=True).stdout.strip()
+
+        def commit(titles):
+            text = "requirements:\n" + "".join(f"  - id: {rid}\n    status: next\n    title: {title}\n" for rid, title in titles.items())
+            (Path(scratch) / "requirements.yml").write_text(text)
+            run("add", "-A")
+            run("commit", "-qm", "register")
+            return run("rev-parse", "HEAD")
+
+        def rivals(sha, name=home, branch="one"):
+            """The ids a pull request at `sha` adding HW-400 still holds against the branch checked out."""
+            def ask(path):
+                if path.startswith(f"repos/{ORG}/{name}/pulls?"):
+                    return [{"number": 1, "head": {"ref": branch, "sha": sha}}]
+                return [{"filename": "requirements.yml", "patch": "+  - id: HW-400\n"}] if "/files" in path else []
+            return set().union(*open_pull_ids("train", ask, scratch, home).values())
+
+        run("init", "-qb", "main")
+        base = commit({"HW-1": "old"})
+        head = commit({"HW-1": "old", "HW-400": "a lamp"})
+        newer = commit({"HW-1": "old", "HW-400": "a lamp", "HW-401": "more"})
+        run("checkout", "-qb", "other", base)
+        other = commit({"HW-1": "old", "HW-400": "a pump"})
+        run("checkout", "-qb", "train", head)
+        cases += [("a pull request this branch has merged is no rival for its own entry", rivals(head), set()),
+                  ("one whose newer head is not merged is", rivals(newer), {"HW-400"}),
+                  ("an unrelated one with the same id is", rivals(other), {"HW-400"}),
+                  ("one whose head this clone never fetched is", rivals("0" * 40), {"HW-400"}),
+                  ("one of another repository is, whatever its head", rivals(head, "lumilang-engine"), {"HW-400"}),
+                  ("this branch's own pull request is not", rivals(other, branch="train"), set())]
+        run("merge", "-q", "-s", "ours", "-m", "both", other)
+        cases += [("two merged ones with one id and two meanings: the dropped meaning is", rivals(other), {"HW-400"}),
+                  ("... and the kept one is not", rivals(head), set())]
+        commit({"HW-1": "old", "HW-400": "a third meaning"})
+        cases += [("a merged one whose id the branch gave another meaning is", rivals(head), {"HW-400"})]
+    return cases
+
+
 def cmd_selftest(_args):
     """Each way `faults` claims to catch a collision, shown caught; and a free id shown free."""
     floor = {"HW": 197, "D": 2}
@@ -182,6 +250,9 @@ def cmd_selftest(_args):
     carried = new_ids({"HW-215", "HW-401"}, {}, {"HW-215"})
     bad += carried != {"HW-401"}
     print(f"{'ok  ' if carried == {'HW-401'} else 'FAIL'} an id main holds, carried by a merge of main, is not allocated: {sorted(carried)}")
+    for what, answer, expect in merged_pull_cases():
+        bad += answer != expect
+        print(f"{'ok  ' if answer == expect else 'FAIL'} {what}: {sorted(answer)}")
     found = ADDED.findall("+  - id: UI-7\n   - id: UI-8\n+  - id: D2\n")
     bad += found != ["UI-7", "D2"]
     print(f"{'ok  ' if found == ['UI-7', 'D2'] else 'FAIL'} an added id line is read from a diff: {found}")
