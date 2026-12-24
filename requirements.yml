@@ -71,7 +71,7 @@ projects:
 
   ha:
     repository: lumilang-ha
-    is: the Home Assistant integration (OWNER/lumilang-ha) -
+    is: the Home Assistant integration (lumilang/lumilang-homeassistant, public) -
         the compiler that turns HA entities into LumiLang documents, the screen
         editor and onboarding, and what drives a panel on HA.
     code: lumilang-ha/
