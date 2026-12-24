@@ -1656,14 +1656,12 @@ requirements:
     text: requirements/PRO-7.md
 
   - id: PROV-2
-    title: "An unclaimed panel on Wi-Fi is findable on the LAN and says nothing secret"
+    title: "A panel with no server finds the servers on its LAN, and only servers announce themselves"
     status: next
     kind: capability
     projects: [panel, ha]
     repositories: [lumilang-firmware, lumilang-ha]
-    depends_on: [PROV-1, SEC-14]
-    hypothesis: >-
-      The IDF mDNS responder and `esp_http_server` fit on esp32c3 beside the claim window (estimate +27 to 40 KB flash, 13 to 20 KB heap only while open); recalled and estimated, not built.
+    depends_on: [PROV-1, HA-62]
     text: requirements/PROV-2.md
 
   - id: PWR-3
@@ -1847,7 +1845,7 @@ requirements:
     text: requirements/SEC-13.md
 
   - id: SEC-15
-    title: "A claim over the LAN needs the pop on the glass, and a LAN attacker gains nothing"
+    title: "A cloud claim over the LAN needs the pop on the glass, and a LAN attacker gains nothing"
     status: next
     kind: constraint
     projects: [panel, ha]
@@ -1935,6 +1933,15 @@ requirements:
     repositories: [lumilang-ha, private-server]
     depends_on: [SEC-8, SEC-19, CLD-77, CLD-79, HA-41, HA-53]
     text: requirements/SEC-35.md
+
+  - id: SEC-36
+    title: "A panel joins a server on its LAN only with the code on its glass, and only while it has no server"
+    status: next
+    kind: constraint
+    projects: [panel, ha]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [PROV-1, PROV-2, HA-62]
+    text: requirements/SEC-36.md
 
   - id: SRV-9
     title: A board is registered to one account under the id derived from its own key and a certificate for that key
