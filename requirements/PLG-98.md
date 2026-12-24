@@ -2,9 +2,10 @@
 
 ## need
 
-The panel decodes nothing: `lumilang_image.inc` accepts only an LVGL binary
-(magic 0x19; RGB565, RGB565A8, A8, I1, I2 or I4; each side at most 2x the
-display), so a camera's JPEG, PNG or WebP must be converted before the wire.
+A panel draws an LVGL binary (`lumilang_image.inc`: magic 0x19; RGB565,
+RGB565A8, A8, I1, I2 or I4; each side at most 2x the display), and a baseline
+JPEG only where its build has a fast decoder and it asks for one (PLG-95's
+`fmt=jpeg`), so a camera's JPEG, PNG or WebP is converted before the wire.
 PLG-95 and PLG-96 govern the wire and the panel's refusals; nothing governs
 the source side, where Home Assistant hands over whatever a camera claims.
 
@@ -18,7 +19,7 @@ the same ETag, nothing saying it is old.
 
 ## accepts
 
-- every frame handed to a panel is one LVGL binary of at most the widget's box x 2 + 12 bytes in an encoding the panel's header check accepts; a test feeds PLG-99's matrix (each format, orientation, size from 1x1 to 400 MP) and checks every 200 body, and a raw JPEG, PNG or WebP is never sent
+- every frame handed to a panel is the format it asked for (PLG-95): one LVGL binary of at most the asked box x 2 + 12 bytes in an encoding the panel's header check accepts, or a baseline JPEG of at most the asked box re-encoded by the server; a test feeds PLG-99's matrix (each format, orientation, size from 1x1 to 400 MP) and checks every 200 body, and a source's own JPEG, PNG or WebP is never passed through
 - a source over a named byte limit, or decoding to more than a named pixel count, is refused before decode, and no source holds Home Assistant's loop or executor for more than 1 s of decode
 - the limits are recorded with the memory the worst accepted source adds, measured under MEA-1
 - a refusal is one of a closed list of reasons (too large, too many pixels, not an image, unsupported format, truncated, source unreachable, source timed out, stream not ready, stream stills unavailable) and reaches the person as text: in the editor's tile and inspector, in the integration's diagnostics and, for a missing library or address, as a repair issue
