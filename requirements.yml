@@ -1369,6 +1369,15 @@ requirements:
     depends_on: [OTA-1, DEV-9, CAP-1]
     text: requirements/OTA-14.md
 
+  - id: OTA-24
+    title: A panel's server can offer it a store's signed update, and the panel installs it from the server's own address
+    status: next
+    kind: capability
+    projects: [panel, ha]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [OTA-2, OTA-4, OTA-7, OTA-20]
+    text: requirements/OTA-24.md
+
   - id: PLG-21
     title: A plugin is developed on a host, and the harness says what it cannot see
     status: done

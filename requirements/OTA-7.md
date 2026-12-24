@@ -21,3 +21,7 @@ Design: docs/infrastructure/ota-channels.md.
 ## note
 
 2026-11-18: the owner accepted the exposure of development images for a panel whose owner switches the channel in Settings (DEC-303), so a customer image may carry the option and with it the one fixed development manifest address; no other Pages address, and no address taken from a console, a sheet or a document. A flavour without the option has neither. `FOLLOW dev` is not accepted: TAP, DOWN, MOVE, UP and SWIPE share the control parser, so until signed control (SEC-8) a remote confirm could be forged.
+
+2026-12-24: OTA-24 adds a route, not a channel: a panel's server re-serves a channel's signed manifest and images byte
+for byte, so the same signed bytes reach the panel and the panel's key and floor still decide. A panel its server manages
+follows that server instead of its channel's address.
