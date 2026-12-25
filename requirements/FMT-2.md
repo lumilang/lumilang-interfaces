@@ -6,7 +6,7 @@ LumiLang exists so a screen can be written: a server composes one, a plugin ship
 one, and a person edits a `.lumi.json` by hand. That is why it is JSON with
 named members, not a binary. An unstated preference loses to a measurement;
 this nearly has twice. Every costed parser replacement is cheaper if documents
-are written for the parser: `~/research/reports/lumilang-fbs.md` measured
+are written for the parser: a study measured
 FlatBuffers at 1.49x less and 11.87 Ir per member against cJSON's 157.89, by
 writing `{"pct": 50}` for `"50%"`.
 

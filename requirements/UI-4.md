@@ -43,7 +43,7 @@ no finding, which stops the check drifting into "no target near an edge". The
 checker depends on the strip width the dump carries (`panel.safe`) and each
 node's `touch-action`, not on the inset, so the 2026-09-20 removal left it
 unchanged. `lumilang_safe_inset()` and `lumilang_set_safe_inset()` stay, reading the
-raw width: the provisioning screen pads itself on purpose. Removed 2026-09-20
-(`~/research/decisions.md`): the default root inset, the `bleed` property, and
+raw width: the provisioning screen pads itself on purpose. Removed 2026-09-20:
+the default root inset, the `bleed` property, and
 the key from the 39 documents that set it. Knowingly unmet: the automatic
 inset was looked at on the composed bench set only, and is moot.

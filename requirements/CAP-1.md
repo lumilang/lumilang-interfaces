@@ -39,5 +39,4 @@ charges are deleted; a document's memory is LumiLang's heap (CAP-2). 2026-09-04 
 own column, measured on QEMU (`benchmarks/cap1-rv32-costs.yml`);
 style properties past ten ride on its 1/8 margin.
 Reopen when a board reports its own peak, a document
-admitted on a board halts in LV_ASSERT_MALLOC, or the pool moves to PSRAM
-(`~/research/ram-budget-remainder.md`).
+admitted on a board halts in LV_ASSERT_MALLOC, or the pool moves to PSRAM.
