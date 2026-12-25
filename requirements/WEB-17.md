@@ -9,8 +9,7 @@ the panel draws (WEB-7) and runs a live session with touch (WEB-10);
 what is missing is the panel half around it, and a check that this
 half says what the firmware says. A virtual panel that drifts from the
 firmware's protocol would pass its own tests while a server built
-against it breaks on glass. Decision: lumilang-business
-research/virtual-panel.md.
+against it breaks on glass.
 
 ## accepts
 

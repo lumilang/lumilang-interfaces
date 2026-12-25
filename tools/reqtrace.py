@@ -173,7 +173,7 @@ MARK_END = re.compile(r"@req\s+end")
 # --- valid YAML then (a bare colon inside a `>` block anyone else's parser
 # --- would choke on), and the tinylab this runs in daily had no PyYAML on its
 # --- default `python3` either. Both are fixed now - the register is real
-# --- YAML (~/research/decisions.md, 2026-09-09) and k8s/esp32-lab/
+# --- YAML (2026-09-09) and k8s/esp32-lab/
 # --- tiny-template.yml installs pyyaml into the shared pylib the same way it
 # --- already installed jsonschema - so this is no longer the stated
 # --- hand-rolling exception CLAUDE.md's "Tools are your friend" names;
@@ -322,7 +322,7 @@ class ProseError(Exception):
     `split_sections` would otherwise have to drop or overwrite to keep
     reading. Callers turn this into a FAULTS entry, the same as a missing
     `text:` file, so `check` reports it instead of the file going quietly
-    thin (`~/research/decisions.md`, 2026-09-07)."""
+    thin (2026-09-07)."""
 
 
 def split_sections(text, path=None):
@@ -600,7 +600,7 @@ def load_block(name):
     `REG.read_text()` a second way. requirements.yml's `is:`/`ships:`/
     `why:`/`open:` fields already need to be `>`/`|` blocks wherever their
     prose contains a `: ` or a ` #`, so real YAML can read the whole file
-    as one document (~/research/decisions.md, 2026-09-09); a hand-rolled
+    as one document (2026-09-09); a hand-rolled
     reader that could not fold `>` itself would have needed teaching that
     indicator by hand a second time, so this one no longer tries."""
     merged = {}

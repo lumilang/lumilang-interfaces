@@ -1,5 +1,5 @@
 # The shared register: its tools' own tests, its trace, free ids, no private leak, and the split's conservation.
-# Every LumiLang repository is private for now: the secret LUMILANG_READ_TOKEN reads the others and the private register.
+# The secret LUMILANG_READ_TOKEN reads the private LumiLang repositories and the private register.
 name: register
 on:
   push: {branches: [main]}

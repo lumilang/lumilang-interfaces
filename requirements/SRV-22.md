@@ -16,6 +16,6 @@ approves it, so linking costs no browser and no provider call.
 
 ## note
 
-Built in lumilang-fleet-api #9 (2026-10-05); wire contract: its `contract/oauth.md`. Design: ~/research/login-three-surfaces-2026-10-05.md §4.
+Built in lumilang-fleet-api #9 (2026-10-05); wire contract: its `contract/oauth.md`.
 
 Deferred: lean dev stage; the app-approval route was removed in lumilang-fleet-api #14; browser approval is SRV-12's. The wrong-code limit moved to SEC-17.
