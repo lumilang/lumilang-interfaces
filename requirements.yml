@@ -936,7 +936,7 @@ requirements:
     text: requirements/HA-26.md
 
   - id: HA-40
-    title: A panel keeps its own clock in the time zone Home Assistant gives it, and Home Assistant never ticks
+    title: A panel keeps its own clock, in the zone and from the time Home Assistant gives it, and Home Assistant never ticks
     status: done
     kind: constraint
     projects: [ha, panel]
