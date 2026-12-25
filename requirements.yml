@@ -1496,7 +1496,7 @@ requirements:
     text: requirements/PLG-94.md
 
   - id: PLG-95
-    title: An image from Home Assistant reaches a panel by a rotating link revalidated by ETag, in the size and format the panel asks for, sized against free memory before a byte is kept, and a refused one gives every byte back
+    title: An image from Home Assistant reaches a panel by a rotating link revalidated by ETag, in the size and format the panel asks for, as often as panel, network and server bear, sized against free memory before a byte is kept, and a refused one gives every byte back
     status: next
     kind: capability
     projects: [plugins, panel]
