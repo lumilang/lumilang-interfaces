@@ -13,9 +13,11 @@ no tracked file may carry, code and workflows included; `leak-terms.txt` is read
 `check` reads this repository's register (requirements.yml, requirements/, lumilang-interfaces' own when it is
 the checked root) for every pattern, and every tracked text file for an `@req` marker or a link that names a
 private id or private-requirements' content, for a term of `leak-terms-code.txt` and for a host on somebody's
-tailnet (an example uses example.ts.net). `--history` also reads the lines every commit in the range adds,
-so a leak a later commit removed still fails. Without `--private`, as in a public repository's own workflow, only
-the wording, the links and tailnet hosts are looked for, and it says so. Exit 0 clean, 1 a leak, 2 it could not be judged.
+tailnet (an example uses example.ts.net), the file's name included. A file of another encoding or a binary one is
+read for the text it holds, and a host whose dots are escaped is read as the host. `--history` also reads the lines,
+the file names and the message of every commit in the range, so a leak a later commit removed still fails. Without
+`--private`, as in a public repository's own workflow, only the wording, the links and tailnet hosts are looked for,
+and it says so. Exit 0 clean, 1 a leak, 2 it could not be judged.
 
 A public repository's log is public, so what this prints is the file, the line and the kind of rule: never the
 text it found, a part of it or what stands around it, and nothing of an error either (@req REG-16).
@@ -41,6 +43,9 @@ WORDING = re.compile(r"(?i)\b(revenue|affiliate|payouts?|monetis\w*|monetiz\w*|c
 LINK = re.compile(r"(?i)private-requirements/(?:blob|tree|raw|commits?|requirements|lessons)/")
 # A host on somebody's tailnet, by name. `example.ts.net`, the bare suffix and `*.ts.net` name none.
 TAILNET_HOST = re.compile(r"(?i)(?<![\w-])(?!(?:[\w-]+\.)*example\.ts\.net)(?:[\w-]+\.)+ts\.net(?![\w-]|\.[a-z])")
+# One escaped character: \u002e, \x2e, %2e, &#46;, &#x2e;, a backslash before it, or a dot in brackets.
+ESCAPE = re.compile(r"\\u00([0-9a-fA-F]{2})|\\x([0-9a-fA-F]{2})|%([0-9a-fA-F]{2})|&#x([0-9a-fA-F]{2});|&#(\d{2,3});|"
+                    r"\\([nrt])|\\(\W)|\[(\.)\]")
 WORD = re.compile(r"[a-z0-9]+(?:[-'][a-z0-9]+)*")
 
 
@@ -98,12 +103,6 @@ class Private:
         self.marker_rx = re.compile(rf"@req\s+({ids})(?![0-9])")
 
 
-def register_files(root):
-    root = Path(root)
-    files = [root / "requirements.yml"] + sorted((root / "requirements").glob("*.md"))
-    return [f for f in files if f.is_file()]
-
-
 def scan_register_text(text, private):
     """[(line, kind of rule)] of what one register file's text leaks."""
     def lines(rx):
@@ -121,52 +120,72 @@ def scan_register_text(text, private):
     return out + [(n, "links private-requirements") for n in lines(LINK)]
 
 
+def unescaped(text):
+    """`text` with each escaped printable character as itself; an escaped line break or tab is a space, so lines stay lines."""
+    def one(m):
+        *hexes, decimal, blank, plain, dot = m.groups()
+        code = next((int(x, 16) for x in hexes if x), int(decimal or 0))
+        return " " if blank else plain or dot or (chr(code) if 32 <= code < 127 else m.group(0))
+    return ESCAPE.sub(one, text)
+
+
 def scan_code_text(text, private):
     """[(line, kind of rule)] of any tracked file: an `@req` marker to a private id, a link into the private register,
     a term no file may carry, a tailnet host."""
     rules = [(private.marker_rx, "@req marker to a private id"), (LINK, "links private-requirements"),
              (TAILNET_HOST, "names a tailnet host (*.ts.net); an example uses example.ts.net")]
     rules += [(rx, "names a term no file may carry (leak-terms-code.txt)") for rx in private.code_terms]
-    return [(text.count("\n", 0, m.start()) + 1, kind) for rx, kind in rules for m in rx.finditer(text)]
+    # Text of two bytes a character has a NUL in most of them; a binary file has them between its strings.
+    views = {text} if "\0" not in text else {text.replace("\0", ""), text.replace("\0", " ")}
+    views |= {unescaped(view) for view in views}
+    return sorted({(view.count("\n", 0, m.start()) + 1, kind) for view in views for rx, kind in rules for m in rx.finditer(view)})
 
 
-def printable(path, number, private):
-    """`path`, or its number in the listing when the name itself holds what must not be repeated."""
+def judged_name(path, number, private):
+    """(how to print `path`, whether its name is itself a leak): one that holds what must not be repeated is its number."""
     spaced = re.sub(r"[-_./]+", " ", path)
-    held = any(rx.search(text) for rx in (private.id_rx, TAILNET_HOST, *private.terms, *private.code_terms) for text in (path, spaced))
     flat = " ".join(words(spaced))
-    held = held or any(title in flat for title in private.titles) or shingles(spaced) & private.phrases
-    return f"file {number} (its name is withheld)" if held else path
+    leaks = any(rx.search(text) for rx in (TAILNET_HOST, *private.code_terms) for text in (path, spaced)) or any(
+        title in flat for title in private.titles) or bool(shingles(spaced) & private.phrases) or bool(
+        is_register(path) and any(rx.search(path) for rx in (private.id_rx, *private.terms)))
+    shown = "".join(c if c.isprintable() else "?" for c in path)
+    held = leaks or any(rx.search(text) for rx in (private.id_rx, *private.terms) for text in (path, spaced))
+    return f"file {number} (its name is withheld)" if held else shown, leaks
+
+
+def is_register(path):
+    return path == "requirements.yml" or (path.startswith("requirements/") and path.endswith(".md"))
+
+
+def scan_file(path, number, text, private, line_of=lambda line: line):
+    """Leak lines of one file's name and text."""
+    name, leaks = judged_name(path, number, private)
+    out = [f"{name}: its name holds what no file may carry"] if leaks else []
+    found = scan_code_text(text, private) + (scan_register_text(text, private) if is_register(path) else [])
+    return out + [f"{name}:{line_of(line)}: {kind}" for line, kind in found]
 
 
 def git(root, *args):
     answer = subprocess.run(["git", "-C", str(root), "-c", "core.quotePath=false", *args], capture_output=True)
     if answer.returncode:
         raise Unreadable(f"git {args[0]} failed in the checked repository")
-    return answer.stdout.decode(errors="replace")  # not text=True, which makes a line of every carriage return
+    return answer.stdout  # bytes: text=True makes a line of every carriage return
 
 
-def tracked_text(root):
-    """(number in `git ls-files`, path, text) of each tracked text file."""
-    for number, rel in enumerate(filter(None, git(root, "ls-files", "-z").split("\0")), 1):
-        path = Path(root) / rel
-        if path.is_file() and not path.is_symlink():
-            try:
-                yield number, rel, path.read_text()
-            except (UnicodeDecodeError, OSError):
-                continue
+def paths(listing):
+    """The paths of a `-z` listing, each as it is on disk."""
+    return [os.fsdecode(name) for name in listing.split(b"\0") if name]
 
 
 def scan_tree(root, private):
     out = []
-    registers = {f.resolve() for f in register_files(root)}
-    for number, rel, text in tracked_text(root):
-        found = scan_code_text(text, private)
-        if (Path(root) / rel).resolve() in registers:
-            found += scan_register_text(text, private)
-        if found:
-            name = printable(rel, number, private)
-            out += [f"{name}:{line}: {kind}" for line, kind in found]
+    for number, rel in enumerate(paths(git(root, "ls-files", "-z")), 1):
+        path = Path(root) / rel
+        try:
+            text = os.readlink(path) if path.is_symlink() else path.read_bytes().decode(errors="replace") if path.is_file() else ""
+        except OSError as error:
+            raise Unreadable(f"file {number} of git ls-files") from error
+        out += scan_file(rel, number, text, private)
     return out
 
 
@@ -190,19 +209,18 @@ def added_lines(patch):
 
 
 def scan_history(root, span, private):
-    """Every line each commit in `span` adds, read as the file it lands in would be."""
+    """Every commit in `span`: its message, the names of its files and the lines it adds, read as the file they land in would be."""
     out = []
-    for sha in git(root, "rev-list", span, "--").split():
-        patch = git(root, "show", "--format=", "-U0", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color",
-                    "--src-prefix=a/", "--dst-prefix=b/", sha)
-        for number, (path, lines) in enumerate(added_lines(patch).items(), 1):
-            text = "\n".join(line for _, line in lines)
-            found = scan_code_text(text, private)
-            if path == "requirements.yml" or (path.startswith("requirements/") and path.endswith(".md")):
-                found += scan_register_text(text, private)
-            if found:
-                name = printable(path, number, private)
-                out += [f"{sha[:10]} {name}:{lines[line - 1][0]}: {kind}" for line, kind in found]
+    for sha in git(root, "rev-list", span, "--").decode().split():
+        message = git(root, "show", "-s", "--format=%B", sha).decode(errors="replace")
+        found = [f"message:{line}: {kind}" for line, kind in scan_code_text(message, private)]
+        added = added_lines(git(root, "show", "--format=", "-U0", "--text", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color",
+                                "--src-prefix=a/", "--dst-prefix=b/", sha).decode(errors="replace"))
+        names = paths(git(root, "diff-tree", "-r", "-c", "--root", "--no-commit-id", "--name-only", "--no-renames", "--diff-filter=d", "-z", sha))
+        for number, path in enumerate(names + sorted(set(added) - set(names)), 1):
+            lines = added.get(path, [])
+            found += scan_file(path, number, "\n".join(line for _, line in lines), private, lambda line, lines=lines: lines[line - 1][0])
+        out += [f"{sha[:10]} {x}" for x in found]
     return out
 
 
@@ -266,6 +284,12 @@ def cmd_selftest(_args):
             ("a register term in code, where only the register is held to it", prose, "a harbour-7.internal b\n", None),
             ("a tailnet host in code", prose, f'\n"https://hub.tail12ab34{net}/x"\n', code_at),
             ("a tailnet host with a port", prose, f"\nwss://hub.big-cat{net}:8443\n", code_at),
+            ("a tailnet host with its dots escaped for JSON", prose, "\n" + f"hub.big-cat{net}".replace(".", "\\u002e"), code_at),
+            ("a tailnet host with its dots escaped for a pattern", prose, "\n" + f"hub.big-cat{net}".replace(".", "\\."), code_at),
+            ("a tailnet host with its dots in brackets", prose, "\n" + f"hub.big-cat{net}".replace(".", "[.]"), code_at),
+            ("a term after an escaped line break", prose, '\n"x\\nquay-12"', code_at),
+            ("a term in UTF-16", prose, "\nrun_on(quay-12)\n".encode("utf-16"), code_at),
+            ("a term in a binary file", prose, b"\n\xff\xfe\x00\x01A\x00quay-12\x00\x89", code_at),
             ("a tailnet under a wildcard", prose, f"\n*.big-cat{net}\n", code_at),
             ("a tailnet host in the register", head + f"It runs on hub.big-cat{net}.\n", None, prose_at),
             ("an example host", prose, f"https://example{net} https://cloud.example{net}/x\n", None),
@@ -298,7 +322,7 @@ def cmd_selftest(_args):
             (public / "requirements.yml").write_text(clean)
             (public / "requirements/PUB-1.md").write_text(text)
             if code:
-                (public / "main.c").write_text(code)
+                (public / "main.c").write_bytes(code if isinstance(code, bytes) else code.encode())
             commit("x")
             judge(what, 1 if place else 0, [place] if place else [])
         without = [bool(scan_register_text(text, Private(None))) for text in
@@ -321,6 +345,17 @@ def cmd_selftest(_args):
         judge("a leak a later commit removed, at the tip", 0)
         judge("a leak a later commit removed, in the history", 1, [prose_at, "main.c:4: ", "file 2 (its name is withheld):1: "],
               ["--history", "HEAD~2..HEAD"])
+        (public / "quay-12.bin").write_bytes(b"\x00\x01")
+        commit("Move\n\nto quay-12")
+        judge("a binary file's private name", 1, ["file 1 (its name is withheld): its name"])
+        (public / "quay-12.bin").unlink()
+        (public / "main.c").write_bytes("a\nquay-12\n".encode("utf-16"))
+        commit("fine")
+        (public / "main.c").write_bytes(b"int a;\n")
+        commit("fine")
+        judge("a commit's message, a name and UTF-16 text, at the tip", 0)
+        judge("a commit's message, a name and UTF-16 text, in the history", 1,
+              [" message:3: ", " file 1 (its name is withheld): its name", " main.c:2: "], ["--history", "HEAD~3..HEAD"])
         judge("a range that does not exist", 2, extra=["--history", "ferry..HEAD"])
         judge("no private register", 2, private=tmp / "ferry")
         (private / "leak-terms.txt").write_text("re:harbour-(\n")
