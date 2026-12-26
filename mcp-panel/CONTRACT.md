@@ -38,29 +38,25 @@ dialed on both. TLS ends at the broker itself: a proxy that ends it would drop t
 | Listener | Who | Identity | May publish | May subscribe |
 |---|---|---|---|---|
 | pairing | a panel offering a code | user `pair`, no password; client id `pair-` and 32 random hex, new for each connection | `pair/<client id>/up` | `pair/<client id>/dn` |
-| pairing | the MCP service | its own login | `pair/+/dn` | `pair/+/up` |
-| panels | a paired panel | the certificate's common name, which is the panel id | `mcp/<panel id>/up` | `mcp/<panel id>/dn` |
-| panels | the MCP service | its own certificate | `mcp/+/dn` | `mcp/+/up` |
+| pairing | the MCP service | its own login; client id `mcp-service` and a suffix of its own | `pair/+/dn` | `pair/+/up` |
+| panels | a paired panel | the certificate's common name, which is the panel id; its client id is the panel id too | `mcp/<panel id>/up` | `mcp/<panel id>/dn` |
+| panels | the MCP service | its own certificate; client id as on the other listener | `mcp/+/dn` | `mcp/+/up` |
 
-- The broker takes the identity from the certificate and never from the client id. Everything else is refused, wildcard
+- The broker takes the identity from the certificate. The client id only has to match it: one client id space covers both
+  listeners, so a freely chosen one could throw another client out. Everything else is refused, wildcard
   subscriptions included. No agent and no person gets a login.
+- A guest of the `pairing` listener may stay `guest_max_s`: the page's idle time and the life of a code shown last. A refused
+  CONNECT there means busy, and the panel dials again as after a lost connection.
 - It admits a certificate only while the registry lists its serial as active (SRV-9), and disconnects a revoked one within 60 s.
+  It may learn of a new one some seconds late, so a panel whose trust lives takes a refusal for no more than a lost connection.
 - It holds no signing key and never sees a code. Its retained store holds nothing of these topics: **no message is
   retained**, neither side acts on one that is, and there is no last will.
 - QoS 0 for all but `release`, which is QoS 1. A lost connection starts a new session (section 3), in which a repeated
   message is refused anyway.
 - A panel whose trust has ended or was never given stays off the `panels` listener, but for delivering a `release`.
 
-For Mosquitto the `panels` listener is `require_certificate true`, `use_identity_as_username true` and this access list:
-
-```
-user mcp-service
-topic read mcp/+/up
-topic write mcp/+/dn
-
-pattern write mcp/%u/up
-pattern read mcp/%u/dn
-```
+Mosquitto alone cannot hold the second line of this: with `use_identity_as_username` it admits every certificate of the
+authority, listed or not. The broker built for it judges each CONNECT and each topic in a plugin instead.
 
 ## 2. Pairing
 
@@ -86,7 +82,7 @@ the window. The panel handles one exchange at a time; a new `begin` ends the one
 | 3 | service | `{"t":"begin","n":…,"s":<service nonce, 32 hex>,"y":<share, 64 hex>,"service":<host name>,"account":<16 hex>}` once a code for this window arrived |
 | 4 | panel | `{"t":"share","n":…,"s":…,"y":<share, 64 hex>,"csr":<PKCS#10>,"sig":<signature>,"tag":<64 hex>}` |
 | 5 | service | `{"t":"offer","n":…,"s":…,"offer":<sealed>}`, or `end` with `code` |
-| 6 | panel | `{"t":"answer","n":…,"s":…,"a":"allow","until":<time>,"tag":<64 hex>}`, or `a` `refuse` or `timeout` with `until` 0 |
+| 6 | panel | `{"t":"answer","n":…,"s":…,"a":"allow","until":<time>,"tag":<64 hex>}`, or `a` `refuse` or `timeout` with `until` 0; `released` and `release` too when it leaves another account |
 | 7 | service | `{"t":"cert","n":…,"s":…,"der":<certificate>,"tag":<64 hex>}` |
 | 8 | panel | `{"t":"done","n":…,"s":…,"tag":<64 hex>}`, and it leaves the listener |
 
@@ -97,7 +93,8 @@ account the panel is already connected to, the panel uses the panel key it has; 
 It is SEC-36's CPace-X25519-SHA512 with the same framing and labels, so its code is used unchanged, with these inputs:
 
 - password: the eight characters as read;
-- the panel's text: the panel id of the key in `csr`;
+- the panel's text: its nonce for the window, the 32 hex as sent in `open`. The service sends its share before it can know
+  which key the panel will use, so the panel id cannot stand here; the share's tag and `sig` bind the key;
 - the server's text: `mcp1.<service>.<window>.<account>`, at most 127 bytes; no home server's id begins like this;
 - session: the panel's nonce, then the service's. The service is the first party.
 
@@ -125,8 +122,12 @@ when its tag verifies and it names the panel's own id and the pairing id it deri
 when tag, `sig` and the request's own signature verify and all name one key.
 
 ### What each side then does
+- The panel sends `share` within `share_wait_s` of `begin`. The service answers every try that failed at that same moment,
+  whatever was wrong, so the time tells nobody which names are live. A slower panel's code counts as not tried.
 - The panel counts an exchange **before** it sends `share`, and ends the code after `failed_exchanges_per_code_on_panel`
   without a good offer. The service counts a wrong tag in `share` as a wrong code. Both can tell a wrong code only as a tag that does not verify.
+- On the website the person first says that this is their panel. The service holds the `offer` back until then, for at most
+  `certificate_wait_s` less ten seconds; the panel gives an exchange without an offer up after `certificate_wait_s`.
 - A good offer uses up the code and ends the other one. With `ask_on_panel` the panel then shows the label and asks;
   only a finger, knob or button on the panel answers, and `ask_timeout_s` without one is `timeout`. Without it the panel sends `allow` at once.
 - On `allow` the panel stores the MCP key, the pairing id and the end, `until` = now + `trust` and never more than
@@ -135,8 +136,11 @@ when tag, `sig` and the request's own signature verify and all name one key.
   exactly this key, common name the panel id, client authentication only (SRV-9). The panel refuses one for another key or name.
 - A panel that has no certificate `certificate_wait_s` after `allow` drops the trust. A service that got no `done` waits
   the same time for the panel's `hello` on the other listener, which counts as `done`; after that it releases the row.
-- A panel that was connected to another account asks once, naming both. On `allow` it adds `"release":<frame>` to
-  `answer`, the old pairing's `release` (section 5); the service ends the old connection before it binds the new one.
+- A panel that was connected to another account asks once, naming both. On `allow` it adds `"released":<old panel id>,"release":<frame>`
+  to `answer`, the old pairing's `release` (section 5). The frame's signature covers the panel id but does not show it, so the
+  service needs `released` to know whose key verifies it. It ends the old connection before it binds the new one.
+- `end` with `account` says that the registry will never bind this key: another account holds it, or it was removed while the panel
+  was off. The panel drops the key, and the next exchange makes a new one.
 
 ### Limits
 As in `values.json`, counted by the service for the agent's tool and the website together. A refusal by the person on
@@ -217,7 +221,7 @@ From the service. A request is known by its sequence; `re` in the answer repeats
 | `screen` | the LumiLang document itself | `screens` |
 | `state` | the state to merge into the shown agent screen | `screens` |
 | `clear` | `{}` | `screens` |
-| `tool` | `{"tool":<name>,"args":{…}}`; for `panel_ctrl` the `args` hold `verb` | as `values.json` lists it |
+| `tool` | `{"tool":<name>,"args":{"verb":<the whole control line, such as `TAP 160 120`>}}`; the first word is the verb a permission lists. What other arguments a tool takes is not defined yet: a panel refuses them with `bad_request` | as `values.json` lists it |
 | `ask-renew` | `{}` | none, see section 5 |
 | `remove` | `{}` | none, see section 5 |
 
@@ -227,7 +231,7 @@ From the panel, all signed with the panel key:
 |---|---|
 | `status` | `{"until":<time>,"permissions":[…],"board":…,"fw":…,"width":…,"height":…}` first in every session and after every change |
 | `answer` | `{"re":<sequence>,"ok":true,"data":…}` or `{"re":…,"ok":false,"why":<reason>}` with `permission` where that is the reason and `text` for a person |
-| `input` | `{"id":<node>,"event":"tap"}` or `{"id":…,"event":"value","value":…}`, from an agent screen only |
+| `input` | `{"id":<the name the document's `emit` gives>,"event":"tap"}` or `{"id":…,"event":"value","value":…}`, from an agent screen only |
 | `log` | `{"text":…}` while a log was asked for and `logs` is allowed |
 
 - **Permissions.** The panel decides, on every request, whatever the service checked before. Pairing gives `screens`
@@ -236,9 +240,10 @@ From the panel, all signed with the panel key:
   answer, `permission`, that names it; the service tells the agent where on the panel to allow it.
 - A tool that reaches the network or Bluetooth from a script needs that permission too.
 - A `tool` whose `values.json` entry says so works only while an agent screen is shown; otherwise `no_screen`.
+- A panel that also has a home server refuses `screen` with `home_server` until it is decided who allows an agent's screen there (SEC-35).
 - An `input` goes to the service only. It calls nothing in the home. A tap a tool injects never reaches a prompt, the MCP app or the mark that leads to it.
 - Signing and checking take a good part of a second on the smallest chips, so the panel does both off the task that
-  draws, and sends at most one `input` for a node per `input_every_ms`: a dragged slider reports its latest value, and always its last.
+  draws, and sends at most one `input` for a name per `input_every_ms`: a dragged slider reports its latest value, and always its last.
 - A frame above the panel's `max` is not sent by the service; the agent gets `too_big` with the size.
 - The service answers the agent `no_answer` after `answer_wait_s`, `not_connected` while there is no session.
 - The service publishes only when the account owns the panel and the trust it knows has not ended.
@@ -255,7 +260,8 @@ first ends the trust. The service takes the end from `status` and never beyond n
 - **Keys.** The MCP key is never replaced over the broker, whoever signs the request. A new MCP key takes a new code. The
   panel key stays until the account connection ends.
 - **Certificate.** The panel renews it over HTTPS at the offer's `renew` address, signed with the panel key (SEC-13, SRV-9), while the
-  trust lives. This does not move the end. A certificate that lapsed meanwhile is replaced by the next pairing.
+  trust lives: `POST` `{"id":<panel id>,"ts":<time>,"signature":…}`, the signature over `renew`, the panel id, `ts` and an empty
+  line, joined by line feeds. The certificate before is admitted no longer, so the connection ends once and the panel dials again. This does not move the end. A certificate that lapsed meanwhile is replaced by the next pairing.
 - **Expiry.** The panel drops the MCP key, the permissions and every agent screen, document and script, disconnects and
   stays off the broker. The panel key and certificate stay. The service signs nothing for the pairing any more.
 - **Unpair on the panel.** As expiry, at once and offline too. The panel then owes the service a

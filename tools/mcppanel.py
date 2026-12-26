@@ -266,7 +266,7 @@ def hexed(value):
 ANSWERS = {
     "code_read": lambda q: code_read(q["typed"]),
     "panel_id": lambda q: panel_id(q["public"]),
-    "exchange": lambda q: exchange(q["code"], q["panel"], server_text(q["service"], q["window"], q["account"]), q["panel_nonce"],
+    "exchange": lambda q: exchange(q["code"], q["panel_nonce"], server_text(q["service"], q["window"], q["account"]), q["panel_nonce"],
                                    q["server_nonce"], q["server_scalar"], q["panel_scalar"]),
     "tag": lambda q: tag(q["secret"], q["label"], q["text"].encode()),
     "pairing_id": lambda q: pairing_id(q["secret"]),
@@ -345,18 +345,19 @@ def questions():
     add("the MCP service's key gives another", "panel_id", public=mcp_public)
 
     nonces = {"panel_nonce": "00112233445566778899aabbccddeeff", "server_nonce": "ffeeddccbbaa99887766554433221100"}
-    run = {"code": code, "panel": panel, "service": "mcp.example.org", "window": "7K2", "account": "a1b2c3d4e5f60718", **nonces,
+    run = {"code": code, "service": "mcp.example.org", "window": "7K2", "account": "a1b2c3d4e5f60718", **nonces,
            "server_scalar": "11" * 32, "panel_scalar": "22" * 32}
     secret = add("a pairing exchange", "exchange", **run)["secret"]
     add("another code gives another secret", "exchange", **{**run, "code": "7K2QX9ME"})
     add("another account gives another secret", "exchange", **{**run, "account": "a1b2c3d4e5f60719"})
+    add("another nonce of the panel gives another secret", "exchange", **{**run, "panel_nonce": "00" * 16})
     pairing = add("the pairing's id", "pairing_id", secret=secret)
     signature = sign(panel_key, bind_text(**nonces, public=panel_public))
     add("the panel's key signed this exchange", "bind", public=panel_public, signature=signature, **nonces)
     add("not another exchange", "bind", public=panel_public, signature=signature, **{**nonces, "server_nonce": "00" * 16})
     add("not under another key", "bind", public=other_public, signature=signature, **nonces)
     offer = {"v": 1, "pairing": pairing, "panel": panel, "mcp": mcp_public, "broker": "mqtts://broker.example.org:8883",
-             "renew": "https://api.example.org/v1/enroll/renew", "label": "a***@example.org", "trust": 604800}
+             "renew": "https://api.example.org/v1/enroll/renew", "label": "A*****", "trust": 604800}
     sealed = offer_seal(secret, json.dumps(offer, separators=(",", ":")))
     add("the service's offer", "offer_open", secret=secret, offer=sealed)
     add("a changed offer", "offer_open", secret=secret, offer=sealed[:-1] + ("0" if sealed[-1] != "0" else "1"))
