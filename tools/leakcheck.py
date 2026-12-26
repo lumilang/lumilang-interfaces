@@ -18,7 +18,9 @@ so a leak a later commit removed still fails. Without `--private`, as in a publi
 the wording, the links and tailnet hosts are looked for, and it says so. Exit 0 clean, 1 a leak, 2 it could not be judged.
 
 A public repository's log is public, so what this prints is the file, the line and the kind of rule: never the
-text it found, a part of it or what stands around it, and nothing of an error either (@req REG-16).
+text it found, a part of it or what stands around it, and nothing of an error either.
+
+@req REG-16
 """
 import argparse
 import bisect
