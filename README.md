@@ -53,6 +53,7 @@ python3 tools/reqtrace.py show UI-7      # print one entry
 ```sh
 python3 tools/test_reqtrace.py && python3 tools/test_conservation.py
 python3 tools/reqidcheck.py selftest && python3 tools/leakcheck.py selftest
+python3 tools/leakcheck.py check
 ```
 
 The workflow runs these too, and `python3 tools/reqidcheck.py check`, which refuses a new id that another register
