@@ -2608,8 +2608,8 @@ requirements:
     text: requirements/UI-66.md
 
   - id: UI-68
-    title: A finger that turns a knob and leaves it keeps steering by its height, blended smoothly by distance, and never against itself
-    status: done
+    title: A finger moves every knob by a vertical drag unless the knob asks for circling, and a stroke keeps one gesture
+    status: next
     kind: capability
     projects: [lumilang, panel]
     repositories: [lumilang-engine, lumilang-firmware]
