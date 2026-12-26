@@ -12,13 +12,14 @@ other places an id can live:
     and title, already in the history this branch shares with one: two branches that hold one allocation do not clash.
 
     reqidcheck check      the ids this branch adds are free everywhere
+    reqidcheck check --every-register    every id this register allocated is; for a run that reads the private ones, on main too
     reqidcheck show       the ids this branch adds
     reqidcheck selftest   break it the ways `check` claims to catch, offline
 
 An id this branch adds is one on a `+  - id: X` line of its diff against the merge base with the branch it
 lands on (GITHUB_BASE_REF, else origin/main). The API token comes from LUMILANG_READ_TOKEN, GH_TOKEN or
 GITHUB_TOKEN. A public repository's own token, a fork's pull request included, cannot see the registers in NOT_PUBLIC:
-without LUMILANG_READ_TOKEN they are named and left to the floor in `ids.json`. Exit 0 free, 1 taken, 2 the question could not be asked: "could not check" is not "fine".
+without LUMILANG_READ_TOKEN they are named and left to the floor in `ids.json`, which `--every-register` refuses. Exit 0 free, 1 taken, 2 the question could not be asked: "could not check" is not "fine".
 @req REG-3
 """
 import argparse
@@ -104,7 +105,7 @@ def address(name):
     return f"repos/{ORG}/{MOVED.get(name, name)}"
 
 
-def confirm_registers(ask=None):
+def confirm_registers(ask=None, every=False):
     """The registers this run can read. Refuse to judge by a repository nobody works in any more: an archived one still answers,
     with ids that stopped changing."""
     readable = []
@@ -112,7 +113,7 @@ def confirm_registers(ask=None):
         try:
             asked, answer = address(name).removeprefix("repos/"), (ask or api)(address(name))
         except CannotAsk as error:
-            if name in NOT_PUBLIC and getattr(error.__cause__, "code", None) == 404 and not os.environ.get("LUMILANG_READ_TOKEN"):
+            if not every and name in NOT_PUBLIC and getattr(error.__cause__, "code", None) == 404 and not os.environ.get("LUMILANG_READ_TOKEN"):
                 print(f"reqidcheck: {name} is not public: its ids are checked against the floor in ids.json alone")
                 continue
             raise
@@ -192,6 +193,11 @@ def ids_table():
     return json.loads(regroot.IDS_FILE.read_text())
 
 
+def unfloored(mine, floor):
+    """The added ids whose prefix has no floor: nothing holds them against a register this run could not read."""
+    return sorted(rid for rid in mine if SPLIT.match(rid) and SPLIT.match(rid).group(1) not in floor)
+
+
 def allocated(table):
     """Ids the split already handed out to a register: moving one between registers allocates nothing."""
     return set().union(*map(set, table.get("registers", {}).values()))
@@ -209,10 +215,10 @@ def new_ids(added, table, on_main):
     return added - allocated(table) - on_main
 
 
-def cmd_check(_args):
+def cmd_check(args):
     table = ids_table()
     moved = added_here() & allocated(table)
-    mine = new_ids(added_here(), table, register_ids("origin/main"))
+    mine = register_ids("HEAD") - allocated(table) if args.every_register else new_ids(added_here(), table, register_ids("origin/main"))
     if moved:
         print(f"reqidcheck: {len(moved)} id(s) this branch adds were allocated at the split and only change register")
     if not mine:
@@ -221,7 +227,10 @@ def cmd_check(_args):
     base = "origin/" + (os.environ.get("GITHUB_BASE_REF") or "main")
     own_main = register_ids(base)
     branch = os.environ.get("GITHUB_HEAD_REF") or git("rev-parse", "--abbrev-ref", "HEAD").strip()
-    readable = confirm_registers()
+    readable = confirm_registers(every=args.every_register)
+    if len(readable) < len(REGISTERS) and unfloored(mine, table.get("floor", {})):
+        raise CannotAsk(f"{', '.join(unfloored(mine, table.get('floor', {})))}: ids.json has no floor for this prefix, and a register that "
+                        "is not public could hold it")
     elsewhere = live_ids(regroot.REPOSITORY, readable)
     elsewhere.update(open_pull_ids(branch, registers=readable))
     found = faults(mine, own_main, table.get("floor", {}), elsewhere)
@@ -336,12 +345,12 @@ def not_public_cases():
             return {"full_name": path.removeprefix("repos/"), "archived": False}
         return ask
 
-    def left_out(reader_token, *names):
+    def left_out(reader_token, *names, every=False):
         kept = os.environ.pop("LUMILANG_READ_TOKEN", None)
         if reader_token:
             os.environ["LUMILANG_READ_TOKEN"] = "x"
         try:
-            return sorted(set(REGISTERS) - set(confirm_registers(hidden(*names))))
+            return sorted(set(REGISTERS) - set(confirm_registers(hidden(*names), every)))
         except CannotAsk:
             return "refused"
         finally:
@@ -349,6 +358,8 @@ def not_public_cases():
             os.environ.update({"LUMILANG_READ_TOKEN": kept} if kept else {})
     return [("without the reading token the registers that are not public are left to the floor", left_out(False, *NOT_PUBLIC), sorted(NOT_PUBLIC)),
             ("with it, one that answers 404", left_out(True, "private-server"), "refused"),
+            ("without it, one that answers 404 in a run of every register", left_out(False, "private-server", every=True), "refused"),
+            ("an id whose prefix has no floor is held by nothing", unfloored({"HW-400", "ZZZ-1"}, {"HW": 399}), ["ZZZ-1"]),
             ("a public register that answers 404", left_out(False, "lumilang-engine"), "refused")]
 
 
@@ -429,7 +440,10 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
     for name, fn in (("check", cmd_check), ("show", cmd_show), ("selftest", cmd_selftest)):
-        sub.add_parser(name).set_defaults(fn=fn)
+        command = sub.add_parser(name)
+        command.set_defaults(fn=fn)
+        if name == "check":
+            command.add_argument("--every-register", action="store_true")
     args = parser.parse_args()
     try:
         sys.exit(args.fn(args))

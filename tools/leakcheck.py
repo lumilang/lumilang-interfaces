@@ -12,8 +12,8 @@ the business and licensing-strategy wording below.
 `check` reads this repository's register (requirements.yml, requirements/, lumilang-interfaces' own when it is
 the checked root) for every pattern, and every tracked text file for an `@req` marker or a link that names a
 private id or private-requirements' content. `--history` also reads the lines every commit in the range adds,
-so a leak a later commit removed still fails. Without `--private`, as in a public repository's own workflow, only the
-wording and the links are looked for, and the last line says so. Exit 0 clean, 1 a leak, 2 the private register could not be read.
+so a leak a later commit removed still fails. Without `--private`, as in a public repository's own workflow, only
+the wording and the links are looked for, and it says so. Exit 0 clean, 1 a leak, 2 the private register could not be read.
 """
 import argparse
 import re
@@ -56,7 +56,6 @@ class Private:
         entries = reqtrace.load_register(directory / "requirements.yml", _stack=[])
         self.ids = {e["id"] for e in entries}
         self.titles = {" ".join(words(e.get("title", ""))) for e in entries if len(words(e.get("title", ""))) >= 6}
-        self.phrases = set()
         for e in entries:
             for part in ("need", "note"):
                 self.phrases |= shingles(e.get(part) or "")
@@ -111,6 +110,8 @@ def scan_code_text(name, text, private):
 
 def tracked_text(root):
     listed = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True, text=True)
+    if listed.returncode:
+        raise FileNotFoundError(f"git ls-files in {root}: {listed.stderr.strip()}")
     for rel in filter(None, listed.stdout.split("\0")):
         path = Path(root) / rel
         if path.is_file() and not path.is_symlink():
@@ -164,11 +165,10 @@ def cmd_check(args):
         return 2
     for line in sorted(set(found)):
         print(f"leakcheck: {line}")
-    print(f"leakcheck: {len(set(found))} leak(s)" if found else
-          "leakcheck: no business wording and no link into the private register; no private register was given, so its ids and "
-          "text were not looked for" + (f", history {args.history}" if args.history else "") if args.private is None else
-          f"leakcheck: clean against {len(private.ids)} private ids, {len(private.phrases)} phrases, "
-          f"{len(private.terms)} terms" + (f", history {args.history}" if args.history else ""))
+    if args.private is None:
+        print("leakcheck: no private register given, so only business wording and links into it were looked for")
+    clean = f"clean against {len(private.ids)} private ids, {len(private.phrases)} phrases, {len(private.terms)} terms"
+    print("leakcheck: " + (f"{len(set(found))} leak(s)" if found else clean + (f", history {args.history}" if args.history else "")))
     return 1 if found else 0
 
 
