@@ -33,6 +33,7 @@ jobs:
       - name: The shared register traces into these tools, and every reference resolves
         timeout-minutes: 3
         run: python3 tools/reqtrace.py check
+      # Pull requests only: in the merge queue the tool would not recognise the pull request's own ids; `reqtrace.py check` runs there.
       - name: An id this change adds is free in every LumiLang register
         if: github.event_name == 'pull_request'
         timeout-minutes: 3
