@@ -69,7 +69,8 @@ Assistant integration sends it to a panel together with the values it shows.
 | [.github](https://github.com/lumilang/.github) | Shared workflows, the contributor agreement and the organisation profile. |
 
 The engine, the tools and the Home Assistant integration each hold lumilang-interfaces as a submodule; the engine
-also holds lumilang-tools. The panel firmware and LumiLang for Android are not public yet.
+also holds lumilang-tools. The [organisation page](https://github.com/lumilang) says what is
+not public yet.
 
 ## Contributing
 
