@@ -10,9 +10,9 @@ prints it publishes it a second time, in a log nobody thinks of as a page.
 
 ## accepts
 
-- a private id, title, sentence, term, tailnet host or business wording in the register, and a marker to a private id, a term no file may carry or a tailnet host in any text file, fails the check
-- a leak that one commit of a pull request adds and a later one removes still fails it
-- for a hit the check prints the file, the line and the kind of rule, and never the text found, a part of it or what stands around it; a file whose own name holds it, in any spelling, is given by its number among the files read
+- a private id, title, sentence, term, tailnet host or business wording in the register, and a marker to a private id, a term no file may carry or a tailnet host in any UTF-8 text file, fails the check
+- a leak that one commit of a pull request adds and a later one removes still fails it (NOT HELD for a file .gitattributes marks binary)
+- for a hit the check prints the file, the line and the kind of rule, and never the text found, a part of it or what stands around it; a file is named only when the base commit already has that name, and is otherwise given by its number in git's listing, because a new name can hold the text in any spelling
 - an error is said in the check's own words, without another tool's message or a traceback, and exits 2, never 0
 - `leakcheck.py selftest` plants made-up names, runs the command as CI does and fails when one is missed or repeated in the output
 
