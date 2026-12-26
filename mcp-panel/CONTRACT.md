@@ -77,7 +77,7 @@ the window. The panel handles one exchange at a time; a new `begin` ends the one
 
 | # | From | Message |
 |---|---|---|
-| 1 | panel | `{"v":1,"t":"open","n":<32 hex>,"board":<text>,"fw":<text>}` a window is wanted; `n` is fresh for each |
+| 1 | panel | `{"v":1,"t":"open","n":<32 hex>,"board":<text>,"fw":<text>}` a window is wanted; `n` is fresh for each; both texts hold 1 to 64 printable characters, `unknown` where the panel has no name for its board |
 | 2 | service | `{"t":"window","n":…,"name":"7K2"}` or `{"t":"end","n":…,"why":"busy"}` |
 | 3 | service | `{"t":"begin","n":…,"s":<service nonce, 32 hex>,"y":<share, 64 hex>,"service":<host name>,"account":<16 hex>}` once a code for this window arrived |
 | 4 | panel | `{"t":"share","n":…,"s":…,"y":<share, 64 hex>,"csr":<PKCS#10>,"sig":<signature>,"tag":<64 hex>}` |
@@ -193,7 +193,7 @@ Both one-connection private keys are wiped once the up key is made. Nothing abou
 
 - With no welcome the panel sends a new hello after each of `hello_retry_s`, then at the last of them.
 - `no` `{"hello":…,"why":…}` in place of a welcome says why not; at `pairing_unknown` or `trust_ended` the panel disconnects and shows it, and keeps its own trust as it was.
-- A service that lost its sessions, for example in a restart, sends `call` `{"r":<32 random hex>}`; a panel answers with a new hello, at most once in `call_answer_every_s`.
+- A service that lost its sessions, or its own connection to the broker, counts no panel as connected until it hears it, and sends `call` `{"r":<32 random hex>}`; a panel answers with a new hello, at most once in `call_answer_every_s`.
 - After a lost connection the panel dials again after `reconnect_first_s`, doubling to `reconnect_max_s` with some
   randomness, so that a returning broker is not met by every panel at once.
 
@@ -221,7 +221,7 @@ From the service. A request is known by its sequence; `re` in the answer repeats
 | `screen` | the LumiLang document itself | `screens` |
 | `state` | the state to merge into the shown agent screen | `screens` |
 | `clear` | `{}` | `screens` |
-| `tool` | `{"tool":<name>,"args":{"verb":<the whole control line, such as `TAP 160 120`>}}`; the first word is the verb a permission lists. What other arguments a tool takes is not defined yet: a panel refuses them with `bad_request` | as `values.json` lists it |
+| `tool` | `{"tool":<name>,"args":{"verb":<the whole control line, such as `TAP 160 120`>}}`; the first word is the verb a permission lists. What other arguments a tool takes is not defined yet: a panel whose image cannot run the tool answers `failed` | as `values.json` lists it |
 | `ask-renew` | `{}` | none, see section 5 |
 | `remove` | `{}` | none, see section 5 |
 
@@ -231,7 +231,7 @@ From the panel, all signed with the panel key:
 |---|---|
 | `status` | `{"until":<time>,"permissions":[…],"board":…,"fw":…,"width":…,"height":…}` first in every session and after every change |
 | `answer` | `{"re":<sequence>,"ok":true,"data":…}` or `{"re":…,"ok":false,"why":<reason>}` with `permission` where that is the reason and `text` for a person |
-| `input` | `{"id":<the name the document's `emit` gives>,"event":"tap"}` or `{"id":…,"event":"value","value":…}`, from an agent screen only |
+| `input` | `{"id":<name>,"event":"tap"}` or `{"id":<name>,"event":"value","value":…}`, from an agent screen only. The name of a tap is what the document's `emit` gives; that of a value is the node's id, or its `emit` where it has none |
 | `log` | `{"text":…}` while a log was asked for and `logs` is allowed |
 
 - **Permissions.** The panel decides, on every request, whatever the service checked before. Pairing gives `screens`
