@@ -15,13 +15,20 @@ the checked root) for every pattern, and every tracked text file for an `@req` m
 private id or private-requirements' content, for a term of `leak-terms-code.txt` and for a host on somebody's
 tailnet (an example uses example.ts.net). `--history` also reads the lines every commit in the range adds,
 so a leak a later commit removed still fails. Without `--private`, as in a public repository's own workflow, only
-the wording, the links and tailnet hosts are looked for, and it says so. Exit 0 clean, 1 a leak, 2 the private register could not be read.
+the wording, the links and tailnet hosts are looked for, and it says so. Exit 0 clean, 1 a leak, 2 it could not be judged.
+
+A public repository's log is public, so what this prints is the file, the line and the kind of rule: never the
+text it found, a part of it or what stands around it, and nothing of an error either (@req REG-16).
 """
 import argparse
+import contextlib
+import io
+import os
 import re
 import subprocess
 import sys
 import tempfile
+import warnings
 from pathlib import Path
 
 import reqtrace
@@ -37,13 +44,20 @@ TAILNET_HOST = re.compile(r"(?i)(?<![\w-])(?!(?:[\w-]+\.)*example\.ts\.net)(?:[\
 WORD = re.compile(r"[a-z0-9]+(?:[-'][a-z0-9]+)*")
 
 
+class Unreadable(Exception):
+    """What could not be read, in words of this file: another error's own text may quote what it stumbled over."""
+
+
 def words(text):
     return WORD.findall(text.lower())
 
 
+def shingle_list(tokens):
+    return [" ".join(tokens[i:i + SHINGLE]) for i in range(len(tokens) - SHINGLE + 1)]
+
+
 def shingles(text):
-    tokens = words(text)
-    return {" ".join(tokens[i:i + SHINGLE]) for i in range(len(tokens) - SHINGLE + 1)}
+    return set(shingle_list(words(text)))
 
 
 def read_terms(path):
@@ -64,7 +78,7 @@ class Private:
             return
         directory = Path(directory)
         if not (directory / "requirements.yml").is_file():
-            raise FileNotFoundError(f"{directory}: no private register")
+            raise Unreadable("the private register: no requirements.yml in the directory given")
         entries = reqtrace.load_register(directory / "requirements.yml", _stack=[])
         self.ids = {e["id"] for e in entries}
         self.titles = {" ".join(words(e.get("title", ""))) for e in entries if len(words(e.get("title", ""))) >= 6}
@@ -90,46 +104,55 @@ def register_files(root):
     return [f for f in files if f.is_file()]
 
 
-def scan_register_text(name, text, private):
-    """Leak lines of one register file's text."""
-    out = []
-    flat = " ".join(words(text))
-    for m in private.id_rx.finditer(text):
-        out.append(f"{name}: names the private id {m.group(1)}")
-    for title in private.titles:
-        if title and title in flat:
-            out.append(f"{name}: carries a private entry's title")
-    for phrase in shingles(text) & private.phrases:
-        out.append(f"{name}: carries a private entry's wording: \"{phrase}\"")
-    for m in WORDING.finditer(text):
-        out.append(f"{name}: business or licensing-strategy wording: \"{m.group(0)}\"")
-    for rx in private.terms:
-        if rx.search(text):
-            out.append(f"{name}: names a private term ({rx.pattern[:24]}...)")
-    for m in LINK.finditer(text):
-        out.append(f"{name}: links private-requirements: \"{m.group(0)}\"")
-    return out
+def scan_register_text(text, private):
+    """[(line, kind of rule)] of what one register file's text leaks."""
+    def lines(rx):
+        return [text.count("\n", 0, m.start()) + 1 for m in rx.finditer(text)]
+    lowered = text.lower()
+    tokens = [(m.group(0), lowered.count("\n", 0, m.start()) + 1) for m in WORD.finditer(lowered)]
+    flat = " ".join(token for token, _ in tokens)
+    out = [(n, "names a private id") for n in lines(private.id_rx)]
+    out += [(tokens[flat[:flat.index(title)].count(" ")][1], "carries a private entry's title")
+            for title in private.titles if title in flat]
+    out += [(tokens[i][1], "carries a private entry's wording")
+            for i, phrase in enumerate(shingle_list([token for token, _ in tokens])) if phrase in private.phrases]
+    out += [(n, "business or licensing-strategy wording") for n in lines(WORDING)]
+    out += [(n, "names a private term (leak-terms.txt)") for rx in private.terms for n in lines(rx)]
+    return out + [(n, "links private-requirements") for n in lines(LINK)]
 
 
-def scan_code_text(name, text, private):
-    """Leak lines of any tracked file: an `@req` marker to a private id, a link into the private register, a term no
-    file may carry, a tailnet host. The line never repeats the name, so a public log does not either."""
-    out = [f"{name}: @req marker to the private id {m.group(1)}" for m in private.marker_rx.finditer(text)]
-    out += [f"{name}: links private-requirements" for _ in LINK.finditer(text)]
-    out += [f"{name}: names a term no file may carry (leak-terms-code.txt)" for rx in private.code_terms if rx.search(text)]
-    out += [f"{name}: names a tailnet host (*.ts.net); an example uses example.ts.net" for _ in TAILNET_HOST.finditer(text)]
-    return out
+def scan_code_text(text, private):
+    """[(line, kind of rule)] of any tracked file: an `@req` marker to a private id, a link into the private register,
+    a term no file may carry, a tailnet host."""
+    rules = [(private.marker_rx, "@req marker to a private id"), (LINK, "links private-requirements"),
+             (TAILNET_HOST, "names a tailnet host (*.ts.net); an example uses example.ts.net")]
+    rules += [(rx, "names a term no file may carry (leak-terms-code.txt)") for rx in private.code_terms]
+    return [(text.count("\n", 0, m.start()) + 1, kind) for rx, kind in rules for m in rx.finditer(text)]
+
+
+def printable(path, number, private):
+    """`path`, or its number in the listing when the name itself holds what must not be repeated."""
+    spaced = re.sub(r"[-_./]+", " ", path)
+    held = any(rx.search(text) for rx in (private.id_rx, TAILNET_HOST, *private.terms, *private.code_terms) for text in (path, spaced))
+    flat = " ".join(words(spaced))
+    held = held or any(title in flat for title in private.titles) or shingles(spaced) & private.phrases
+    return f"file {number} (its name is withheld)" if held else path
+
+
+def git(root, *args):
+    answer = subprocess.run(["git", "-C", str(root), "-c", "core.quotePath=false", *args], capture_output=True)
+    if answer.returncode:
+        raise Unreadable(f"git {args[0]} failed in the checked repository")
+    return answer.stdout.decode(errors="replace")  # not text=True, which makes a line of every carriage return
 
 
 def tracked_text(root):
-    listed = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True, text=True)
-    if listed.returncode:
-        raise FileNotFoundError(f"git ls-files in {root}: {listed.stderr.strip()}")
-    for rel in filter(None, listed.stdout.split("\0")):
+    """(number in `git ls-files`, path, text) of each tracked text file."""
+    for number, rel in enumerate(filter(None, git(root, "ls-files", "-z").split("\0")), 1):
         path = Path(root) / rel
         if path.is_file() and not path.is_symlink():
             try:
-                yield rel, path.read_text()
+                yield number, rel, path.read_text()
             except (UnicodeDecodeError, OSError):
                 continue
 
@@ -137,56 +160,79 @@ def tracked_text(root):
 def scan_tree(root, private):
     out = []
     registers = {f.resolve() for f in register_files(root)}
-    for rel, text in tracked_text(root):
-        out += scan_code_text(rel, text, private)
+    for number, rel, text in tracked_text(root):
+        found = scan_code_text(text, private)
         if (Path(root) / rel).resolve() in registers:
-            out += scan_register_text(rel, text, private)
+            found += scan_register_text(text, private)
+        if found:
+            name = printable(rel, number, private)
+            out += [f"{name}:{line}: {kind}" for line, kind in found]
+    return out
+
+
+def added_lines(patch):
+    """{path: [(line number in the commit's file, text)]} of a `git show -U0` patch, a merge's combined one too."""
+    out, path, left, parents, at = {}, None, 0, 1, 0
+    for line in patch.split("\n"):
+        if left > 0:
+            marks = line[:parents]
+            if marks.startswith("\\") or "-" in marks:
+                continue
+            if "+" in marks and path:
+                out.setdefault(path, []).append((at, line[parents:]))
+            at, left = at + 1, left - 1
+        elif line.startswith("+++ "):
+            name = line[4:].strip('"\t')
+            path = name[2:] if name.startswith("b/") else None
+        elif hunk := re.match(r"(@@+) .*?\+(\d+)(?:,(\d+))? @@", line):
+            parents, at, left = len(hunk.group(1)) - 1, int(hunk.group(2)), int(hunk.group(3) or 1)
     return out
 
 
 def scan_history(root, span, private):
     """Every line each commit in `span` adds, read as the file it lands in would be."""
     out = []
-    commits = subprocess.run(["git", "-C", str(root), "rev-list", span], capture_output=True, text=True)
-    if commits.returncode:
-        raise FileNotFoundError(f"git rev-list {span}: {commits.stderr.strip()}")
-    for sha in commits.stdout.split():
-        patch = subprocess.run(["git", "-C", str(root), "show", "--format=", "-U0", "--no-renames", sha],
-                               capture_output=True, text=True, errors="replace").stdout
-        current, added = None, {}
-        for line in patch.splitlines():
-            if line.startswith("+++ "):
-                current = line[6:] if line.startswith("+++ b/") else None
-            elif line.startswith("+") and current:
-                added.setdefault(current, []).append(line[1:])
-        for path, lines in added.items():
-            text = "\n".join(lines)
-            out += [f"{sha[:10]} {x}" for x in scan_code_text(path, text, private)]
+    for sha in git(root, "rev-list", span, "--").split():
+        patch = git(root, "show", "--format=", "-U0", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color",
+                    "--src-prefix=a/", "--dst-prefix=b/", sha)
+        for number, (path, lines) in enumerate(added_lines(patch).items(), 1):
+            text = "\n".join(line for _, line in lines)
+            found = scan_code_text(text, private)
             if path == "requirements.yml" or (path.startswith("requirements/") and path.endswith(".md")):
-                out += [f"{sha[:10]} {x}" for x in scan_register_text(path, text, private)]
+                found += scan_register_text(text, private)
+            if found:
+                name = printable(path, number, private)
+                out += [f"{sha[:10]} {name}:{lines[line - 1][0]}: {kind}" for line, kind in found]
     return out
 
 
 def cmd_check(args):
+    """Judge, and print only sentences written in this file: a warning or an error of a library can quote a term."""
     try:
-        private = Private(args.private)
-        found = scan_tree(args.root, private)
-        if args.history:
-            found += scan_history(args.root, args.history, private)
-    except FileNotFoundError as error:
-        print(f"leakcheck: could not read: {error}", file=sys.stderr)
+        with warnings.catch_warnings(), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            warnings.simplefilter("ignore")
+            private = Private(args.private)
+            found = scan_tree(args.root, private)
+            if args.history:
+                found += scan_history(args.root, args.history, private)
+    except Unreadable as error:
+        print(f"leakcheck: could not read {error}", file=sys.stderr)
+        return 2
+    except (Exception, SystemExit) as error:  # its text and its traceback stay unsaid: this log may be public
+        print(f"leakcheck: stopped by a {type(error).__name__}, whose text is withheld; on your own machine "
+              "`leakcheck.Private(DIR)` or `leakcheck.scan_tree(ROOT, ...)` in Python shows it", file=sys.stderr)
         return 2
     for line in sorted(set(found)):
         print(f"leakcheck: {line}")
     if args.private is None:
         print("leakcheck: no private register given, so only business wording, links into it and tailnet hosts were looked for")
-    clean = f"clean against {len(private.ids)} private ids, {len(private.phrases)} phrases, {len(private.terms) + len(private.code_terms)} terms"
-    print("leakcheck: " + (f"{len(set(found))} leak(s)" if found else clean + (f", history {args.history}" if args.history else "")))
+    clean = "clean" + (" against the private register" if args.private else "") + (f", history {args.history}" if args.history else "")
+    print("leakcheck: " + (f"{len(set(found))} leak(s)" if found else clean))
     return 1 if found else 0
 
 
 def cmd_selftest(_args):
-    """Plant a private id, a private sentence, a marker, a term and a host in a scratch repository and see each caught."""
+    """Plant what must not be public in a scratch repository, and break the private register: each is caught, none repeated."""
     sentence = "the secret ferry schedule is known only to the harbour master and the night watch"
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
@@ -205,65 +251,82 @@ def cmd_selftest(_args):
         prose, net = "# PUB-1 - A public thing\n\n## need\n\nFine.\n", ".ts" + ".net"  # split: this file is checked too
         clean = "meta:\n  project: y\n\nrequirements:\n\n  - id: PUB-1\n    title: A public thing\n" \
                 "    status: next\n    kind: constraint\n    projects: [y]\n    text: requirements/PUB-1.md\n"
-        cases = [
-            ("a clean register", clean, "# PUB-1 - A public thing\n\n## need\n\nNothing secret here.\n", None, False),
-            ("a private id in the text", clean, "# PUB-1 - A public thing\n\n## need\n\nSee ZQX-9.\n", None, True),
-            ("a private sentence", clean, f"# PUB-1 - A public thing\n\n## need\n\nAs said, {sentence}.\n", None, True),
-            ("a private title", clean, "# PUB-1 - A public thing\n\n## need\n\nA ferry keeps its timetable away "
-             "from every passenger list.\n", None, True),
-            ("a private host", clean, "# PUB-1 - A public thing\n\n## need\n\nIt runs on harbour-7.internal.\n",
-             None, True),
-            ("a link into the private register", clean, "# PUB-1 - A public thing\n\n## need\n\nSee "
-             "github.com/lumilang/private-requirements" + "/blob/main/requirements/ZQX-9.md.\n", None, True),
-            ("business wording", clean, "# PUB-1 - A public thing\n\n## need\n\nIt grows revenue.\n", None, True),
-            ("an @req marker in code", clean, "# PUB-1 - A public thing\n\n## need\n\nFine.\n",
-             "/* @" + "req ZQX-9 */\nint x;\n", True),
-            ("a term no file may carry, in code", clean, prose, "run_on(\"quay-12\");\n", True),
-            ("a register term in code, where only the register is held to it", clean, prose,
-             "a harbour-7.internal b\n", False),
-            ("a tailnet host in code", clean, prose, f'"https://hub.tail12ab34{net}/x"\n', True),
-            ("a tailnet host with a port", clean, prose, f"wss://hub.big-cat{net}:8443\n", True),
-            ("a tailnet under a wildcard", clean, prose, f"*.big-cat{net}\n", True),
-            ("a tailnet host in the register", clean, prose + f"\nIt runs on hub.big-cat{net}.\n", None, True),
-            ("an example host", clean, prose, f"https://example{net} https://cloud.example{net}/x\n", False),
-            ("the bare suffix", clean, prose, f'("{net}",)  # *{net}\n', False),
-            ("another domain's name", clean, prose, f"http://cloud{net}.example.com x{net}work\n", False),
+        head, prose_at, code_at = "# PUB-1 - A public thing\n\n## need\n\n", "requirements/PUB-1.md:5: ", "main.c:2: "
+        cases = [  # what, register prose, code, where it must be caught
+            ("a clean register", head + "Nothing private here.\n", None, None),
+            ("a private id in the text", head + "See ZQX-9.\n", None, prose_at),
+            ("a private sentence", head + f"As said, {sentence}.\n", None, prose_at),
+            ("a private title", head + "A ferry keeps its timetable away from every passenger list.\n", None, prose_at),
+            ("a private host", head + "It runs on harbour-7.internal.\n", None, prose_at),
+            ("a link into the private register", head + "See github.com/lumilang/private-requirements"
+             "/blob/main/requirements/ZQX-9.md.\n", None, prose_at),
+            ("business wording", head + "It grows revenue.\n", None, prose_at),
+            ("an @req marker in code", prose, "\n/* @" + "req ZQX-9 */\nint x;\n", code_at),
+            ("a term no file may carry, in code", prose, "\nrun_on(\"quay-12\");\n", code_at),
+            ("a register term in code, where only the register is held to it", prose, "a harbour-7.internal b\n", None),
+            ("a tailnet host in code", prose, f'\n"https://hub.tail12ab34{net}/x"\n', code_at),
+            ("a tailnet host with a port", prose, f"\nwss://hub.big-cat{net}:8443\n", code_at),
+            ("a tailnet under a wildcard", prose, f"\n*.big-cat{net}\n", code_at),
+            ("a tailnet host in the register", head + f"It runs on hub.big-cat{net}.\n", None, prose_at),
+            ("an example host", prose, f"https://example{net} https://cloud.example{net}/x\n", None),
+            ("the bare suffix", prose, f'("{net}",)  # *{net}\n', None),
+            ("another domain's name", prose, f"http://cloud{net}.example.com x{net}work\n", None),
         ]
         bad = 0
-        import os
         env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid",
                    GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid")
-        pattern = Private(private)
-        for what, register, prose, code, expect in cases:
+
+        def commit(message):
+            subprocess.run(["git", "-C", str(public), "add", "-A"], check=True)
+            subprocess.run(["git", "-C", str(public), "commit", "-qm", message], check=True, env=env)
+
+        def judge(what, code, places=(), extra=(), private=private):
+            """Run the command as CI does: its exit code, every place it must name, and nothing of what it found."""
+            nonlocal bad
+            ran = subprocess.run([sys.executable, __file__, "check", "--private", str(private), "--root", str(public), *extra],
+                                 capture_output=True, text=True)
+            said = ran.stdout + ran.stderr
+            repeated = re.search(r"(?i)zqx|ferry|passenger|harbour|quay|tail12|big-cat|revenue|traceback", said)
+            fine = ran.returncode == code and all(place in said for place in places) and not repeated
+            bad += not fine
+            print(f"{'ok  ' if fine else 'FAIL'} {what}: exit {ran.returncode}" + (", and the output repeats it" if repeated else ""))
+
+        for what, text, code, place in cases:
             subprocess.run(["rm", "-rf", str(public)], check=True)
             (public / "requirements").mkdir(parents=True)
             subprocess.run(["git", "init", "-q", str(public)], check=True)
-            (public / "requirements.yml").write_text(register)
-            (public / "requirements/PUB-1.md").write_text(prose)
+            (public / "requirements.yml").write_text(clean)
+            (public / "requirements/PUB-1.md").write_text(text)
             if code:
                 (public / "main.c").write_text(code)
-            subprocess.run(["git", "-C", str(public), "add", "-A"], check=True)
-            subprocess.run(["git", "-C", str(public), "commit", "-qm", "x"], check=True, env=env)
-            caught = bool(scan_tree(public, pattern))
-            bad += caught != expect
-            print(f"{'ok  ' if caught == expect else 'FAIL'} {what}: {'caught' if caught else 'clean'}")
-        without = [bool(scan_register_text("r.md", text, Private(None))) for text in
+            commit("x")
+            judge(what, 1 if place else 0, [place] if place else [])
+        without = [bool(scan_register_text(text, Private(None))) for text in
                    ("It grows revenue.", "github.com/lumilang/private-requirements" + "/blob/main/x.md", "See ZQX-9.")]
         bad += without != [True, True, False]
         print(f"{'ok  ' if without == [True, True, False] else 'FAIL'} without a private register, wording and links alone are caught: {without}")
-        host = bool(scan_code_text("x.py", f"https://hub.big-cat{net}", Private(None)))
+        host = bool(scan_code_text(f"https://hub.big-cat{net}", Private(None)))
         bad += not host
         print(f"{'ok  ' if host else 'FAIL'} without a private register, a tailnet host is caught: {host}")
-        # history: a leak one commit adds and the next removes is still caught
-        (public / "requirements/PUB-1.md").write_text("# PUB-1 - A public thing\n\n## need\n\nSee ZQX-9.\n")
-        subprocess.run(["git", "-C", str(public), "commit", "-qam", "leak"], check=True, env=env)
-        (public / "requirements/PUB-1.md").write_text("# PUB-1 - A public thing\n\n## need\n\nFine.\n")
+        # history: a leak one commit adds and the next removes is still caught, at the line that commit gave it
+        (public / "requirements/PUB-1.md").write_text(head + "See ZQX-9.\n")
+        (public / "main.c").write_text("int a;\nint b;\n++ b/none\nquay-12\r\n")
+        (public / "quay-12.c").write_text("quay-12\n")
+        commit("leak")
+        judge("a file whose own name is private", 1, ["file 2 (its name is withheld):1: "])
+        (public / "requirements/PUB-1.md").write_text(prose)
         (public / "main.c").unlink()
-        subprocess.run(["git", "-C", str(public), "commit", "-qam", "unleak"], check=True, env=env)
-        tip, history = bool(scan_tree(public, pattern)), bool(scan_history(public, "HEAD~2..HEAD", pattern))
-        bad += tip or not history
-        print(f"{'ok  ' if not tip and history else 'FAIL'} a leak a later commit removed: tip "
-              f"{'caught' if tip else 'clean'}, history {'caught' if history else 'clean'}")
+        (public / "quay-12.c").unlink()
+        commit("unleak")
+        judge("a leak a later commit removed, at the tip", 0)
+        judge("a leak a later commit removed, in the history", 1, [prose_at, "main.c:4: ", "file 2 (its name is withheld):1: "],
+              ["--history", "HEAD~2..HEAD"])
+        judge("a range that does not exist", 2, extra=["--history", "ferry..HEAD"])
+        judge("no private register", 2, private=tmp / "ferry")
+        (private / "leak-terms.txt").write_text("re:harbour-(\n")
+        judge("a term that is no pattern", 2)
+        (private / "requirements.yml").write_text("requirements:\n  - id: ZQX-9\n    title: [the ferry\n")
+        judge("a private register that does not parse", 2)
     return 1 if bad else 0
 
 
