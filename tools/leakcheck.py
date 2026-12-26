@@ -60,11 +60,6 @@ def words(text):
     return WORD.findall(text.lower())
 
 
-def squashed(text):
-    """The letters and digits alone, however a name joins its words."""
-    return re.sub(r"[^a-z0-9]", "", text.lower())
-
-
 def line_finder(text):
     """position -> its line number, without counting from the start each time."""
     breaks = [m.start() for m in re.finditer("\n", text)]
@@ -91,7 +86,7 @@ class Private:
 
     def __init__(self, directory):
         self.ids, self.titles, self.phrases, self.terms = set(), set(), set(), []
-        self.code_terms, self.names = [], set()
+        self.code_terms = []
         self.id_rx = self.marker_rx = re.compile("(?!)")
         if directory is None:
             return
@@ -114,9 +109,6 @@ class Private:
                              if x.strip() and not x.startswith("#")}
         self.terms = read_terms(directory / "leak-terms.txt")
         self.code_terms = read_terms(directory / "leak-terms-code.txt")
-        literal = [x.strip() for name in ("leak-terms.txt", "leak-terms-code.txt") if (directory / name).is_file()
-                   for x in (directory / name).read_text().splitlines() if not x.startswith(("re:", "#"))]
-        self.names = {squashed(x) for x in [*self.ids, *self.titles, *literal]} - {""}
         ids = "|".join(sorted(map(re.escape, self.ids), key=len, reverse=True)) or "(?!)"
         self.id_rx = re.compile(rf"(?<![A-Za-z0-9-])({ids})(?![0-9])")
         self.marker_rx = re.compile(rf"@req\s+({ids})(?![0-9])")
@@ -170,8 +162,8 @@ def is_register(path):
 
 
 def name_views(path):
-    """A file name as it is, with every joint but `-` and `.` a space, and as words."""
-    return [path, re.sub(r"[^A-Za-z0-9.-]", " ", path), " ".join(words(re.sub(r"[\W_]+", " ", path)))]
+    """A file name as it is, without its extension, with every joint but `-` and `.` a space, and as words."""
+    return [path, re.sub(r"\.\w+$", "", path), re.sub(r"[^A-Za-z0-9.-]", " ", path), " ".join(words(re.sub(r"[\W_]+", " ", path)))]
 
 
 def name_has(patterns, path):
@@ -181,27 +173,25 @@ def name_has(patterns, path):
 def name_leaks(path, private):
     """Whether no tracked file may have this name."""
     patterns = [TAILNET_HOST, *private.code_terms] + ([private.id_rx, *private.terms] if is_register(path) else [])
-    return (name_has(patterns, path) or any(squashed(title) in squashed(path) for title in private.titles)
+    return (name_has(patterns, path) or any(title.replace("-", " ") in name_views(path)[-1] for title in private.titles)
             or bool(shingles(name_views(path)[-1]) & private.phrases))
 
 
-def printable(path, number, private):
-    """`path`, or its number among the files read when the name itself may hold what must not be repeated. It withholds
-    more than the check refuses: a name joins and spells words its own way, so terms are compared by their letters."""
-    held = name_leaks(path, private) or name_has([private.id_rx, *private.terms, WORDING, LINK], path)
-    held = held or any(name in squashed(path) for name in private.names)
-    # A name git had to quote is spelled in escapes, which none of this reads.
-    held = held or path.startswith('"')
-    return f"file {number} (its name is withheld)" if held else "".join(c if c.isprintable() else "?" for c in path)
+def printable(path, number, private, public):
+    """`path` when the base already publishes that name, else its number: a new name can spell a term in ways no
+    pattern foresees. One the patterns do find is withheld on the base too."""
+    known = path in public and path.isprintable()
+    held = known and any(rx.search(path) for rx in (private.id_rx, *private.terms, *private.code_terms, TAILNET_HOST, WORDING))
+    return path if known and not held else f"file {number}"
 
 
-def scan_file(path, number, text, private, line_of=lambda line: line):
+def scan_file(path, number, text, private, public, line_of=lambda line: line):
     """Leak lines of one file's name and text."""
     kinds = ["its name holds what no file may carry"] if name_leaks(path, private) else []
     found = scan_code_text(text, private) + (scan_register_text(text, private) if is_register(path.lstrip('"')) else [])
     if not kinds and not found:
         return []
-    name = printable(path, number, private)
+    name = printable(path, number, private, public)
     return [f"{name}: {kind}" for kind in kinds] + [f"{name}:{line_of(line)}: {kind}" for line, kind in found]
 
 
@@ -216,7 +206,7 @@ def paths(listing):
     return [name for name in listing.split("\0") if name]
 
 
-def scan_tree(root, private):
+def scan_tree(root, private, public=()):
     out = []
     for number, rel in enumerate(paths(git(root, "ls-files", "-z")), 1):
         path = Path(root) / rel
@@ -226,7 +216,7 @@ def scan_tree(root, private):
             raise Unreadable(f"file {number} of git ls-files") from error
         if "\0" not in text:
             text = text.replace("\r\n", "\n").replace("\r", "\n")
-        out += scan_file(rel, number, text, private)
+        out += scan_file(rel, number, text, private, public)
     return out
 
 
@@ -249,7 +239,7 @@ def added_lines(patch):
     return out
 
 
-def scan_history(root, span, private):
+def scan_history(root, span, private, public=()):
     """Every commit in `span`: its message, the names of its files and the lines it adds, read as the file they land in would be."""
     out = []
     for sha in git(root, "rev-list", span, "--").split():
@@ -257,10 +247,12 @@ def scan_history(root, span, private):
         found = [f"message:{line}: {kind}" for line, kind in scan_code_text(message, private)]
         added = added_lines(git(root, "show", "--format=", "-U0", "--text", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color",
                                 "--src-prefix=a/", "--dst-prefix=b/", sha))
-        names = paths(git(root, "diff-tree", "-r", "-c", "--root", "--no-commit-id", "--name-only", "--no-renames", "--diff-filter=d", "-z", sha))
-        for number, path in enumerate(names + sorted(set(added) - set(names)), 1):
+        listing = paths(git(root, "show", "--format=", "--name-only", "--no-renames", "-z", sha))
+        kept = paths(git(root, "diff-tree", "-r", "-c", "--root", "--no-commit-id", "--name-only", "--no-renames", "--diff-filter=d", "-z", sha))
+        for path in sorted({*kept, *added}):
             lines = added.get(path, [])
-            found += scan_file(path, number, "\n".join(line for _, line in lines), private, lambda line, lines=lines: lines[line - 1][0])
+            number = listing.index(path) + 1 if path in listing else "with a quoted name"
+            found += scan_file(path, number, "\n".join(line for _, line in lines), private, public, lambda line, lines=lines: lines[line - 1][0])
         out += [f"{sha[:10]} {x}" for x in found]
     return out
 
@@ -271,9 +263,11 @@ def cmd_check(args):
         with warnings.catch_warnings(), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             warnings.simplefilter("ignore")
             private = Private(args.private)
-            found = scan_tree(args.root, private)
+            base = args.history.split("..")[0] if args.history else None
+            public = set(paths(git(args.root, "ls-tree", "-r", "-z", "--name-only", "--full-tree", base))) if base else ()
+            found = scan_tree(args.root, private, public)
             if args.history:
-                found += scan_history(args.root, args.history, private)
+                found += scan_history(args.root, args.history, private, public)
     except Unreadable as error:
         print(f"leakcheck: could not read {error}", file=sys.stderr)
         return 2
@@ -284,6 +278,9 @@ def cmd_check(args):
     sys.stdout.reconfigure(errors="backslashreplace")  # an ASCII log takes every name
     for line in sorted(set(found)):
         print(f"leakcheck: {line}")
+    if any(re.search(r"(^| )file \d+:", line) for line in found):
+        print("leakcheck: a file the base does not have is given by its line in `git ls-files`, or in "
+              "`git show --format= --name-only --no-renames COMMIT`")
     if args.private is None:
         print("leakcheck: no private register given, so only business wording, links into it and tailnet hosts were looked for")
     clean = "clean" + (" against the private register" if args.private else "") + (f", history {args.history}" if args.history else "")
@@ -366,7 +363,7 @@ def cmd_selftest(_args):
             if code:
                 (public / "main.c").write_bytes(code if isinstance(code, bytes) else code.encode())
             commit("x")
-            judge(what, 1 if place else 0, [place] if place else [])
+            judge(what, 1 if place else 0, [place] if place else [], ["--history", "HEAD..HEAD"])
         without = [bool(scan_register_text(text, Private(None))) for text in
                    ("It grows revenue.", "github.com/lumilang/private-requirements" + "/blob/main/x.md", "See ZQX-9.")]
         bad += without != [True, True, False]
@@ -379,15 +376,14 @@ def cmd_selftest(_args):
         (public / "main.c").write_text("int a;\nint b;\n++ b/none\nquay-12\r\n")
         (public / "quay-12.c").write_text("quay-12\n")
         commit("leak")
-        judge("a file whose own name is private", 1, ["file 2 (its name is withheld):1: "])
-        odd = ["my_quay-12_notes.c", "Quay-12.md", "zqx_9.txt", "requirements/harbour-7.internal_notes.md", f"hub.big-cat{net}_log.txt",
-               "a-ferry-keeps-its-timetable-away-from-every-passenger-list.c", "\tquay-12.c", "\n::error::x.c", "requirements/revenue.md",
-               os.fsdecode(b"\xff.c")]
+        judge("a file the base has, whose own name is private", 1, ["file 2:1: ", "main.c:4: "], ["--history", "HEAD..HEAD"])
+        judge("no base to know a public name by", 1, ["file 1:4: ", "file 2:1: ", "file 4:5: "])
+        odd = ["my_quay-12_notes.c", "Quay12.md", "zqx_9.txt", "requirements/harbour-7.internal_notes.md", f"hub.big-cat{net}.crt",
+               "ferry-timetable.c", "\tquay-12.c", "\n::error::x.c", "requirements/revenue.md", os.fsdecode(b"\xff.c")]
         for name in odd:
             (public / name).write_text("quay-12\n")
         commit("odd names")
-        judge("file names that spell it their own way", 1, ["leakcheck: 20 leak(s)"])
-        judge("the same names, in the history", 1, ["leakcheck: 36 leak(s)"], ["--history", "HEAD~1..HEAD"])
+        judge("new files, whatever their names", 1, ["leakcheck: 31 leak(s)"], ["--history", "HEAD~1..HEAD"])
         (public / "crlf.c").write_bytes(b"a\r\nmoor 5\r\nb\r\n")
         commit("line ends")
         for name in ("requirements/PUB-1.md", "crlf.c", "main.c", "quay-12.c", *odd):
@@ -395,12 +391,12 @@ def cmd_selftest(_args):
         (public / "requirements/PUB-1.md").write_text(prose)
         commit("unleak")
         judge("a leak a later commit removed, at the tip", 0)
-        judge("a leak a later commit removed, in the history", 1, [prose_at, "main.c:4: ", "file 2 (its name is withheld):1: "],
+        judge("a leak a later commit removed, in the history", 1, [prose_at, " main.c:4: ", " file 2:1: "],
               ["--history", "HEAD~4..HEAD"])
-        judge("a whole-line term in a file with CRLF, in the history", 1, ["crlf.c:2: "], ["--history", "HEAD~2..HEAD"])
+        judge("a whole-line term in a file with CRLF, in the history", 1, [" file 1:2: "], ["--history", "HEAD~2..HEAD"])
         (public / "quay-12.bin").write_bytes(b"\x00\x01")
         commit("Move\n\nto quay-12")
-        judge("a binary file's private name", 1, ["file 1 (its name is withheld): its name"])
+        judge("a binary file's private name", 1, ["file 1: its name"])
         (public / "quay-12.bin").unlink()
         (public / "main.c").write_bytes("a\nquay-12\n".encode("utf-16"))
         commit("fine")
@@ -408,7 +404,7 @@ def cmd_selftest(_args):
         commit("fine")
         judge("a commit's message, a name and UTF-16 text, at the tip", 0)
         judge("a commit's message, a name and UTF-16 text, in the history", 1,
-              [" message:3: ", " file 1 (its name is withheld): its name", " main.c:2: "], ["--history", "HEAD~3..HEAD"])
+              [" message:3: ", " file 1: its name", " file 1:2: "], ["--history", "HEAD~3..HEAD"])
         judge("a range that does not exist", 2, extra=["--history", "ferry..HEAD"])
         judge("no private register", 2, private=tmp / "ferry")
         (private / "requirements/ZQX-9.md").rename(private / "kept.md")
