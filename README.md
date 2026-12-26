@@ -14,8 +14,12 @@
 <p align="center"><a href="https://lumilang.ai">lumilang.ai</a> · <a href="https://lumilang.ai/docs/">Docs</a> · <a href="https://github.com/lumilang/lumilang-engine">Engine</a> · <a href="https://github.com/lumilang/lumilang-tools">Tools</a> · <strong>Interfaces</strong> · <a href="https://github.com/lumilang/lumilang-homeassistant">Home Assistant</a></p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/lumilang/.github/main/profile/images/devices.png" width="800" alt="Three screens drawn by LumiLang: a round thermostat, an espresso machine at 93 degrees and a washing machine in the dark theme.">
+  <a href="https://lumilang.ai/gallery/#marble"><img src="https://raw.githubusercontent.com/lumilang/.github/main/profile/images/screens/marble.webp" width="32%" alt="A round thermostat with a ring to turn, set to 21.5 degrees"></a>
+  <a href="https://lumilang.ai/gallery/#washer"><img src="https://raw.githubusercontent.com/lumilang/.github/main/profile/images/screens/washer.webp" width="32%" alt="A washing machine in the dark theme, ready to start a cotton wash"></a>
+  <a href="https://lumilang.ai/gallery/#thermostat"><img src="https://raw.githubusercontent.com/lumilang/.github/main/profile/images/screens/thermostat.webp" width="32%" alt="A round thermostat: 19.0 degrees in the room, set to 22.5"></a>
 </p>
+
+<p align="center">Tap a picture to try that screen in your browser.</p>
 
 > LumiLang is an early preview. These contracts may still change.
 
