@@ -4,16 +4,18 @@
 The patterns come from a checkout of private-requirements, read at run time so that no public file names them:
 its ids, its entries' titles and every run of eight words in their need, accepts and note, the terms in its
 `leak-terms.txt` (names of other products and of the private infrastructure: hosts, addresses, domains), plus
-the business and licensing-strategy wording below.
+the business and licensing-strategy wording below. Its `leak-terms-code.txt`, when it has one, holds the terms that
+no tracked file may carry, code and workflows included; `leak-terms.txt` is read against the register only.
 
     leakcheck.py check   [--private DIR] [--root DIR] [--history BASE..HEAD]
     leakcheck.py selftest
 
 `check` reads this repository's register (requirements.yml, requirements/, lumilang-interfaces' own when it is
 the checked root) for every pattern, and every tracked text file for an `@req` marker or a link that names a
-private id or private-requirements' content. `--history` also reads the lines every commit in the range adds,
+private id or private-requirements' content, for a term of `leak-terms-code.txt` and for a host on somebody's
+tailnet (an example uses example.ts.net). `--history` also reads the lines every commit in the range adds,
 so a leak a later commit removed still fails. Without `--private`, as in a public repository's own workflow, only
-the wording and the links are looked for, and it says so. Exit 0 clean, 1 a leak, 2 the private register could not be read.
+the wording, the links and tailnet hosts are looked for, and it says so. Exit 0 clean, 1 a leak, 2 the private register could not be read.
 """
 import argparse
 import re
@@ -30,6 +32,8 @@ WORDING = re.compile(r"(?i)\b(revenue|affiliate|payouts?|monetis\w*|monetiz\w*|c
                      r"pricing (?:model|tier|plan|page)s?|sell accounts|billing)\b")
 # A link into the private register's content; cloning the repository to read the patterns is not one.
 LINK = re.compile(r"(?i)private-requirements/(?:blob|tree|raw|commits?|requirements|lessons)/")
+# A host on somebody's tailnet, by name. `example.ts.net`, the bare suffix and `*.ts.net` name none.
+TAILNET_HOST = re.compile(r"(?i)(?<![\w-])(?!(?:[\w-]+\.)*example\.ts\.net)(?:[\w-]+\.)+ts\.net(?![\w-]|\.[a-z])")
 WORD = re.compile(r"[a-z0-9]+(?:[-'][a-z0-9]+)*")
 
 
@@ -42,11 +46,19 @@ def shingles(text):
     return {" ".join(tokens[i:i + SHINGLE]) for i in range(len(tokens) - SHINGLE + 1)}
 
 
+def read_terms(path):
+    """The patterns of one term file: `re:` lines as they are, the others as whole words; none without the file."""
+    lines = [x.strip() for x in path.read_text().splitlines()] if path.is_file() else []
+    return [re.compile(x[3:]) if x.startswith("re:") else re.compile(rf"(?i)(?<![\w-]){re.escape(x)}(?![\w-])")
+            for x in lines if x and not x.startswith("#")]
+
+
 class Private:
     """The patterns one private register yields; none without a directory."""
 
     def __init__(self, directory):
         self.ids, self.titles, self.phrases, self.terms = set(), set(), set(), []
+        self.code_terms = []
         self.id_rx = self.marker_rx = re.compile("(?!)")
         if directory is None:
             return
@@ -65,10 +77,8 @@ class Private:
         if allow.is_file():
             self.phrases -= {" ".join(words(x)) for x in allow.read_text().splitlines()
                              if x.strip() and not x.startswith("#")}
-        terms = directory / "leak-terms.txt"
-        lines = [x.strip() for x in terms.read_text().splitlines()] if terms.is_file() else []
-        self.terms = [re.compile(x[3:]) if x.startswith("re:") else re.compile(rf"(?i)(?<![\w-]){re.escape(x)}(?![\w-])")
-                      for x in lines if x and not x.startswith("#")]
+        self.terms = read_terms(directory / "leak-terms.txt")
+        self.code_terms = read_terms(directory / "leak-terms-code.txt")
         ids = "|".join(sorted(map(re.escape, self.ids), key=len, reverse=True)) or "(?!)"
         self.id_rx = re.compile(rf"(?<![A-Za-z0-9-])({ids})(?![0-9])")
         self.marker_rx = re.compile(rf"@req\s+({ids})(?![0-9])")
@@ -102,9 +112,12 @@ def scan_register_text(name, text, private):
 
 
 def scan_code_text(name, text, private):
-    """Leak lines of any tracked file: an `@req` marker or a link to a private id or the private register."""
+    """Leak lines of any tracked file: an `@req` marker to a private id, a link into the private register, a term no
+    file may carry, a tailnet host. The line never repeats the name, so a public log does not either."""
     out = [f"{name}: @req marker to the private id {m.group(1)}" for m in private.marker_rx.finditer(text)]
     out += [f"{name}: links private-requirements" for _ in LINK.finditer(text)]
+    out += [f"{name}: names a term no file may carry (leak-terms-code.txt)" for rx in private.code_terms if rx.search(text)]
+    out += [f"{name}: names a tailnet host (*.ts.net); an example uses example.ts.net" for _ in TAILNET_HOST.finditer(text)]
     return out
 
 
@@ -166,14 +179,14 @@ def cmd_check(args):
     for line in sorted(set(found)):
         print(f"leakcheck: {line}")
     if args.private is None:
-        print("leakcheck: no private register given, so only business wording and links into it were looked for")
-    clean = f"clean against {len(private.ids)} private ids, {len(private.phrases)} phrases, {len(private.terms)} terms"
+        print("leakcheck: no private register given, so only business wording, links into it and tailnet hosts were looked for")
+    clean = f"clean against {len(private.ids)} private ids, {len(private.phrases)} phrases, {len(private.terms) + len(private.code_terms)} terms"
     print("leakcheck: " + (f"{len(set(found))} leak(s)" if found else clean + (f", history {args.history}" if args.history else "")))
     return 1 if found else 0
 
 
 def cmd_selftest(_args):
-    """Plant a private id, a private sentence, a marker and a term in a scratch repository and see each caught."""
+    """Plant a private id, a private sentence, a marker, a term and a host in a scratch repository and see each caught."""
     sentence = "the secret ferry schedule is known only to the harbour master and the night watch"
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
@@ -188,6 +201,8 @@ def cmd_selftest(_args):
             f"# ZQX-9 - A ferry keeps its timetable away from every passenger list\n\n## need\n\n{sentence}.\n\n"
             "## accepts\n\n- nobody else reads it\n")
         (private / "leak-terms.txt").write_text("harbour-7.internal\n")
+        (private / "leak-terms-code.txt").write_text("# comment\nre:\\bquay-\\d+\\b\n")
+        prose, net = "# PUB-1 - A public thing\n\n## need\n\nFine.\n", ".ts" + ".net"  # split: this file is checked too
         clean = "meta:\n  project: y\n\nrequirements:\n\n  - id: PUB-1\n    title: A public thing\n" \
                 "    status: next\n    kind: constraint\n    projects: [y]\n    text: requirements/PUB-1.md\n"
         cases = [
@@ -203,6 +218,16 @@ def cmd_selftest(_args):
             ("business wording", clean, "# PUB-1 - A public thing\n\n## need\n\nIt grows revenue.\n", None, True),
             ("an @req marker in code", clean, "# PUB-1 - A public thing\n\n## need\n\nFine.\n",
              "/* @" + "req ZQX-9 */\nint x;\n", True),
+            ("a term no file may carry, in code", clean, prose, "run_on(\"quay-12\");\n", True),
+            ("a register term in code, where only the register is held to it", clean, prose,
+             "a harbour-7.internal b\n", False),
+            ("a tailnet host in code", clean, prose, f'"https://hub.tail12ab34{net}/x"\n', True),
+            ("a tailnet host with a port", clean, prose, f"wss://hub.big-cat{net}:8443\n", True),
+            ("a tailnet under a wildcard", clean, prose, f"*.big-cat{net}\n", True),
+            ("a tailnet host in the register", clean, prose + f"\nIt runs on hub.big-cat{net}.\n", None, True),
+            ("an example host", clean, prose, f"https://example{net} https://cloud.example{net}/x\n", False),
+            ("the bare suffix", clean, prose, f'("{net}",)  # *{net}\n', False),
+            ("another domain's name", clean, prose, f"http://cloud{net}.example.com x{net}work\n", False),
         ]
         bad = 0
         import os
@@ -226,6 +251,9 @@ def cmd_selftest(_args):
                    ("It grows revenue.", "github.com/lumilang/private-requirements" + "/blob/main/x.md", "See ZQX-9.")]
         bad += without != [True, True, False]
         print(f"{'ok  ' if without == [True, True, False] else 'FAIL'} without a private register, wording and links alone are caught: {without}")
+        host = bool(scan_code_text("x.py", f"https://hub.big-cat{net}", Private(None)))
+        bad += not host
+        print(f"{'ok  ' if host else 'FAIL'} without a private register, a tailnet host is caught: {host}")
         # history: a leak one commit adds and the next removes is still caught
         (public / "requirements/PUB-1.md").write_text("# PUB-1 - A public thing\n\n## need\n\nSee ZQX-9.\n")
         subprocess.run(["git", "-C", str(public), "commit", "-qam", "leak"], check=True, env=env)
