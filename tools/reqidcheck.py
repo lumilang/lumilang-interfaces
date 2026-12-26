@@ -40,11 +40,11 @@ import regroot
 
 ORG = "lumilang"
 REGISTERS = ("lumilang-interfaces", "lumilang-firmware", "lumilang-engine", "lumilang-tools", "lumilang-ha",
-             "lumilang-android", "private-requirements", "private-server")
+             "lumilang-android", "lumilang-web", "private-mcp", "private-requirements", "private-server")
 # A register whose repository has another name on GitHub; reqtrace.yml and ids.json keep the register's name.
 MOVED = {"lumilang-firmware": "lumilang-firmware-next", "lumilang-ha": "lumilang-homeassistant"}
 # Registers whose repository is not public. Only these may answer 404, and only to a run without LUMILANG_READ_TOKEN.
-NOT_PUBLIC = ("lumilang-android", "private-requirements", "private-server")
+NOT_PUBLIC = ("lumilang-firmware", "lumilang-android", "lumilang-web", "private-mcp", "private-requirements", "private-server")
 ID = r"[A-Z][A-Z0-9]*-?\d+"
 ADDED = re.compile(rf"^\+[ \t]*-[ \t]*id:[ \t]*({ID})[ \t]*$", re.M)
 ANY = re.compile(rf"^[ \t]*-[ \t]*id:[ \t]*({ID})[ \t]*$", re.M)
@@ -356,7 +356,7 @@ def not_public_cases():
         finally:
             os.environ.pop("LUMILANG_READ_TOKEN", None)
             os.environ.update({"LUMILANG_READ_TOKEN": kept} if kept else {})
-    return [("without the reading token the registers that are not public are left to the floor", left_out(False, *NOT_PUBLIC), sorted(NOT_PUBLIC)),
+    return [("without the reading token the registers that are not public are left to the floor", left_out(False, *(address(name).rpartition("/")[2] for name in NOT_PUBLIC)), sorted(NOT_PUBLIC)),
             ("with it, one that answers 404", left_out(True, "private-server"), "refused"),
             ("without it, one that answers 404 in a run of every register", left_out(False, "private-server", every=True), "refused"),
             ("an id whose prefix has no floor is held by nothing", unfloored({"HW-400", "ZZZ-1"}, {"HW": 399}), ["ZZZ-1"]),
