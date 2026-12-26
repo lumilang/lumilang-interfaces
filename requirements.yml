@@ -1803,7 +1803,7 @@ requirements:
     status: gap
     kind: constraint
     projects: all
-    repositories: [lumilang-interfaces, lumilang-engine, lumilang-tools, lumilang-ha]
+    repositories: [lumilang-interfaces]
     depends_on: [REG-1]
     text: requirements/REG-16.md
 
