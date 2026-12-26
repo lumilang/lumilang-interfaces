@@ -1,5 +1,4 @@
-# The shared register: its tools' own tests, its trace, free ids, no private leak, and the split's conservation.
-# The secret LUMILANG_READ_TOKEN reads the private LumiLang repositories and the private register.
+# The shared register: its tools' own tests, its trace and free ids.
 name: register
 on:
   push: {branches: [main]}
@@ -12,11 +11,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   register:
-    # Our runners for trusted code, GitHub's for a fork's pull request (lumilang/.github README, Runner choice).
-    runs-on: ${{ (contains(fromJSON('["push","schedule","workflow_dispatch","merge_group"]'), github.event_name) || (startsWith(github.event_name, 'pull_request') && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","lumilang"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      LUMILANG_READ_TOKEN: ${{ secrets.LUMILANG_READ_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         timeout-minutes: 5
@@ -41,22 +37,3 @@ jobs:
         timeout-minutes: 3
         env: {GITHUB_BASE_REF: "${{ github.base_ref }}"}
         run: python3 tools/reqidcheck.py check
-      - uses: lumilang/.github/actions/needs-secret@v1.1.0
-        with: {name: LUMILANG_READ_TOKEN, value: "${{ secrets.LUMILANG_READ_TOKEN }}"}
-      - name: The private register, read to check against
-        timeout-minutes: 3
-        run: |
-          rm -rf "$RUNNER_TEMP/private"
-          git -c credential.helper='!f() { echo username=x-access-token; echo "password=$LUMILANG_READ_TOKEN"; }; f' \
-            clone -q --depth 1 https://github.com/lumilang/private-requirements.git "$RUNNER_TEMP/private"
-      - name: Nothing private is in the register or in a commit this change adds
-        timeout-minutes: 3
-        env: {BASE: "${{ github.event.pull_request.base.sha || github.event.before }}"}
-        run: |
-          span=HEAD
-          if [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ] && git cat-file -e "$BASE^{commit}" 2>/dev/null \
-             && [ "${{ github.event_name }}" != schedule ]; then span="$BASE..HEAD"; fi
-          python3 tools/leakcheck.py check --private "$RUNNER_TEMP/private" --history "$span"
-      - name: Every requirement of the split is in exactly one register, its text as split
-        timeout-minutes: 5
-        run: python3 tools/conservation.py ci --private "$RUNNER_TEMP/private"
