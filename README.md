@@ -2,7 +2,8 @@
 
 The contracts several LumiLang repositories keep together: the shared requirements register (`requirements.yml`,
 one file per entry under `requirements/`), the ids each repository may use (`ids.json`), test vectors that two
-implementations must agree on (`vectors/`), and the register tools every LumiLang repository runs (`tools/`).
+implementations must agree on (`vectors/`), what a panel and the MCP service say to each other (`mcp-panel/`), and the
+register tools every LumiLang repository runs (`tools/`).
 
 More at https://lumilang.ai; every LumiLang repository is at https://github.com/lumilang. The engine, the panel
 firmware and the Home Assistant integration hold this repository as a submodule at `lumilang-interfaces/`.
@@ -22,6 +23,7 @@ Needs Python 3.11 or newer and PyYAML.
 python3 tools/test_reqtrace.py && python3 tools/test_conservation.py
 python3 tools/reqidcheck.py selftest && python3 tools/leakcheck.py selftest
 python3 tools/reqtrace.py check
+python3 tools/mcppanel.py check    # needs cryptography 45 or newer
 ```
 
 The workflow's last steps also read a private register to check that nothing private reached this one. A fork's
