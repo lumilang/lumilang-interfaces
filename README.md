@@ -51,9 +51,9 @@ python3 tools/test_reqtrace.py && python3 tools/test_conservation.py
 python3 tools/reqidcheck.py selftest && python3 tools/leakcheck.py selftest
 ```
 
-The workflow's last steps also read a register that is not public, to check that nothing from it reached this one. A
-pull request from a fork gets no secret, so its run stops there and says why; a maintainer then runs it from a branch
-here.
+The workflow runs these too, and `python3 tools/reqidcheck.py check`, which refuses a new id that another register
+already uses. That comparison needs read access to every register, some of them not public: when a pull request adds
+an id, the step stops and says so, and a maintainer runs the comparison.
 
 ## How the repositories fit together
 
@@ -74,8 +74,8 @@ not public yet.
 
 ## Contributing
 
-Pull requests are welcome. Each author signs the contributor licence agreement once; the CLA check on the pull request
-links it. See [CONTRIBUTING.md](https://github.com/lumilang/.github/blob/main/CONTRIBUTING.md).
+Pull requests are welcome. Each author signs the contributor licence agreement once per repository; the CLA check on the
+pull request links it. See [CONTRIBUTING.md](https://github.com/lumilang/.github/blob/main/CONTRIBUTING.md).
 
 ## Licence
 
