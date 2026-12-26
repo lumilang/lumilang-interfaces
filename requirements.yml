@@ -1673,6 +1673,24 @@ requirements:
     depends_on: [PROV-1, HA-62]
     text: requirements/PROV-2.md
 
+  - id: PROV-4
+    title: "A person adds a panel to Home Assistant with the six digits it shows, in seven steps"
+    status: next
+    kind: capability
+    projects: [panel, ha]
+    repositories: [lumilang-firmware, lumilang-ha, lumilang-android]
+    depends_on: [PROV-2]
+    text: requirements/PROV-4.md
+
+  - id: PROV-5
+    title: "A person connects a panel to an MQTT server of their own by hand, and Home Assistant offers it for adding"
+    status: next
+    kind: capability
+    projects: [panel, ha]
+    repositories: [lumilang-firmware, lumilang-ha, lumilang-android]
+    depends_on: [HA-62]
+    text: requirements/PROV-5.md
+
   - id: PWR-3
     title: The sleep mode, interval and report count are retained settings that the panel's own row and Home Assistant edit by the newest change
     status: next
@@ -1951,6 +1969,28 @@ requirements:
     repositories: [lumilang-firmware, lumilang-ha]
     depends_on: [PROV-1, PROV-2, HA-62]
     text: requirements/SEC-36.md
+
+  - id: SEC-37
+    title: "A panel signs in over plain HTTP or HTTPS, and over HTTPS only where the certificate is the one its pairing vouched for"
+    status: next
+    kind: constraint
+    projects: [panel, ha]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [SEC-36, PROV-2]
+    text: requirements/SEC-37.md
+
+  - id: SEC-40
+    title: "A panel on HTTPS stays on HTTPS, and a changed pinned certificate needs a new pairing"
+    status: next
+    kind: constraint
+    projects: [panel, ha]
+    repositories: [lumilang-firmware, lumilang-ha]
+    depends_on: [SEC-37]
+    provisional:
+      when: "the first pairing over HTTPS has been tried on a real panel"
+      release: reconsider
+      revisit: "Whether a changed pinned certificate is refused until the panel is paired again, a panel on HTTPS never falls back, and HTTPS is preselected."
+    text: requirements/SEC-40.md
 
   - id: SRV-9
     title: A board is registered to one account under the id derived from its own key and a certificate for that key
