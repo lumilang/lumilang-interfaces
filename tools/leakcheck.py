@@ -188,7 +188,7 @@ def printable(path, number, private, public):
 def scan_file(path, number, text, private, public, line_of=lambda line: line):
     """Leak lines of one file's name and text."""
     kinds = ["its name holds what no file may carry"] if name_leaks(path, private) else []
-    found = scan_code_text(text, private) + (scan_register_text(text, private) if is_register(path.lstrip('"')) else [])
+    found = scan_code_text(text, private) + (scan_register_text(text, private) if is_register(path) else [])
     if not kinds and not found:
         return []
     name = printable(path, number, private, public)
@@ -220,6 +220,14 @@ def scan_tree(root, private, public=()):
     return out
 
 
+def unquoted(name):
+    """A name as git prints it in a patch, quoted when it holds a quote, a backslash or a control character, as it is on disk."""
+    if not name.startswith('"'):
+        return name.rstrip("\t")
+    plain = dict(zip('abtnvfr"\\', '\a\b\t\n\v\f\r"\\'))
+    return re.sub(r'\\([0-7]{3}|.)', lambda m: plain.get(m.group(1)) or chr(int(m.group(1), 8)), name[1:-1])
+
+
 def added_lines(patch):
     """{path: [(line number in the commit's file, text)]} of a `git show -U0` patch, a merge's combined one too."""
     out, path, left, parents, at = {}, None, 0, 1, 0
@@ -232,8 +240,8 @@ def added_lines(patch):
                 out.setdefault(path, []).append((at, line[parents:].removesuffix("\r")))
             at, left = at + 1, left - 1
         elif line.startswith("+++ "):
-            name = line[4:].rstrip("\t")
-            path = name[2:] if name.startswith("b/") else '"' + name[3:-1] if name.startswith('"b/') else None
+            name = unquoted(line[4:])
+            path = name[2:] if name.startswith("b/") else None
         elif hunk := re.match(r"(@@+) .*?\+(\d+)(?:,(\d+))? @@", line):
             parents, at, left = len(hunk.group(1)) - 1, int(hunk.group(2)), int(hunk.group(3) or 1)
     return out
@@ -251,8 +259,7 @@ def scan_history(root, span, private, public=()):
         kept = paths(git(root, "diff-tree", "-r", "-c", "--root", "--no-commit-id", "--name-only", "--no-renames", "--diff-filter=d", "-z", sha))
         for path in sorted({*kept, *added}):
             lines = added.get(path, [])
-            number = listing.index(path) + 1 if path in listing else "with a quoted name"
-            found += scan_file(path, number, "\n".join(line for _, line in lines), private, public, lambda line, lines=lines: lines[line - 1][0])
+            found += scan_file(path, listing.index(path) + 1, "\n".join(line for _, line in lines), private, public, lambda line, lines=lines: lines[line - 1][0])
         out += [f"{sha[:10]} {x}" for x in found]
     return out
 
@@ -263,7 +270,7 @@ def cmd_check(args):
         with warnings.catch_warnings(), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             warnings.simplefilter("ignore")
             private = Private(args.private)
-            base = args.history.split("..")[0] if args.history else None
+            base = args.history.split("..")[0] if ".." in (args.history or "") else None
             public = set(paths(git(args.root, "ls-tree", "-r", "-z", "--name-only", "--full-tree", base))) if base else ()
             found = scan_tree(args.root, private, public)
             if args.history:
@@ -383,7 +390,7 @@ def cmd_selftest(_args):
         for name in odd:
             (public / name).write_text("quay-12\n")
         commit("odd names")
-        judge("new files, whatever their names", 1, ["leakcheck: 31 leak(s)"], ["--history", "HEAD~1..HEAD"])
+        judge("new files, whatever their names", 1, ["leakcheck: 32 leak(s)"], ["--history", "HEAD~1..HEAD"])
         (public / "crlf.c").write_bytes(b"a\r\nmoor 5\r\nb\r\n")
         commit("line ends")
         for name in ("requirements/PUB-1.md", "crlf.c", "main.c", "quay-12.c", *odd):
