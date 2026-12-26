@@ -21,12 +21,15 @@ GITHUB_TOKEN. Exit 0 free, 1 taken, 2 the question could not be asked: "could no
 @req REG-3
 """
 import argparse
+import http.client
+import io
 import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -70,14 +73,25 @@ def token():
     raise CannotAsk("no token: set LUMILANG_READ_TOKEN, GH_TOKEN or GITHUB_TOKEN")
 
 
+def fetched(request, opener=urllib.request.urlopen, wait=time.sleep):
+    """The answer's text; a dropped connection or a 5xx is asked twice more, a refusal (401, 403, 404) never."""
+    for pause in (2, 5, None):
+        try:
+            with opener(request, timeout=30) as response:
+                return response.read().decode()
+        except (OSError, http.client.HTTPException) as error:
+            if pause is None or getattr(error, "code", 500) < 500:
+                raise
+            wait(pause)
+
+
 def api(path, raw=False):
     request = urllib.request.Request(f"https://api.github.com/{path}", headers={
         "Authorization": f"Bearer {token()}", "X-GitHub-Api-Version": "2022-11-28",
         "Accept": "application/vnd.github.raw" if raw else "application/vnd.github+json"})
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            body = response.read().decode()
-    except (urllib.error.URLError, OSError) as error:
+        body = fetched(request)
+    except (OSError, http.client.HTTPException) as error:
         raise CannotAsk(f"GET {path}: {error}")
     return body if raw else json.loads(body)
 
@@ -299,6 +313,32 @@ def unreadable_register_cases():
             ], refusal(lambda: confirm_registers(answering()))
 
 
+def retry_cases():
+    """(what, how it ended and the requests made, the same expected) for each kind of failed request."""
+    def asked(*answers):
+        answers, made = list(answers), []
+
+        def opener(_request, timeout):
+            made.append(timeout)
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return io.BytesIO(answer)
+        try:
+            return fetched(None, opener, lambda _seconds: None), len(made)
+        except (OSError, http.client.HTTPException):
+            return "refused", len(made)
+
+    def status(code):
+        return urllib.error.HTTPError("", code, "", {}, None)
+    lost = urllib.error.URLError("Temporary failure in name resolution")
+    cut = http.client.IncompleteRead(b"")
+    return [("a name lookup that fails once is asked again", asked(lost, b"ids"), ("ids", 2)),
+            ("a 502 and a cut answer are asked again", asked(status(502), cut, b"ids"), ("ids", 3)),
+            ("a third failure is refused", asked(lost, lost, lost, b"ids"), ("refused", 3)),
+            *((f"a {code} is refused at once", asked(status(code), b"ids"), ("refused", 1)) for code in (401, 403, 404))]
+
+
 def cmd_selftest(_args):
     """Each way `faults` claims to catch a collision, shown caught; and a free id shown free."""
     floor = {"HW": 197, "D": 2}
@@ -327,6 +367,9 @@ def cmd_selftest(_args):
     clash = open_pull_clash()
     bad += clash != ["HW-500: already taken in lumilang-firmware#2"]
     print(f"{'ok  ' if clash == ['HW-500: already taken in lumilang-firmware#2'] else 'FAIL'} two open pull requests of the firmware's repository adding one id: {clash}")
+    for what, ending, expect in retry_cases():
+        bad += ending != expect
+        print(f"{'ok  ' if ending == expect else 'FAIL'} {what}: {ending[0]} after {ending[1]} request(s)")
     refused, readable = unreadable_register_cases()
     for what, message in refused:
         bad += not message
