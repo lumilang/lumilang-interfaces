@@ -17,6 +17,7 @@ existing check.
 - gate B: `panel/`, `plugin/` and `android/` include only `lumilang/include`; `lumilang_debug.h` only in debug and host builds
 - CI runs both (`os-e2e`); `enginecheck.py selftest` proves the scan refuses a planted include
 - `lumilang/ports/esp-idf` and `lumilang/ports/host` each implement the whole of `lumilang_port.h`
+- the engine holds no screen of a panel's own - no boot, settings, pairing, lock or clock screen - and no list of a panel's files; what draws a clock face or a door lock there is an example like any other (planned: `tools/enginecheck.py` fails on such a list; today by review)
 
 ## note
 
