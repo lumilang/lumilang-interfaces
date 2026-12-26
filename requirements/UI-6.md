@@ -23,7 +23,7 @@ error. Home is not suppressible.
 - in buttons mode every document root is inset by the bar's height, and the dump reports mode and inset
 - in edge mode nothing is inset, and an app target under the pill is a finding — an error when its centre is covered
 - buttons mode on a round panel becomes edge, and says so
-- the chrome's own targets pass the checker: 7 mm, 2 mm apart
+- the chrome's own targets pass the checker: 6.5 mm, 0.2 mm apart
 - no runtime API suppresses home
 
 ## note

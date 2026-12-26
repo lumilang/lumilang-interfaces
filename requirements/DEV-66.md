@@ -5,8 +5,8 @@
 A person moves a brightness bar, a blind's position, a thermostat's arc or an X/Y pad from a phone's home screen.
 A widget takes a tap and never a drag, so a document that draws such a control left the person nothing to press.
 The owner decided on 2026-12-03 that a dense row of tap steps replaces the one drag, for slider tracks in still
-surfaces, and that the Android app lays them, so the document stays a plain slider, arc or drag node. A step is half
-the 7 mm touch minimum of TOUCH.md, which is below that minimum on purpose: the finger's choice among steps is
+surfaces, and that the Android app lays them, so the document stays a plain slider, arc or drag node. A step is 3.5 mm,
+which is below the touch floor of TOUCH.md on purpose: the finger's choice among steps is
 the control, and the first and last position are always reachable.
 
 ## accepts
