@@ -9,7 +9,7 @@ under `lumilangcheck.js`, which runs before layout, so they were never written.
 The unit is the tree dump: what laid the screen out reports it, and the checks
 are pure functions of that report, testable against hand-typed JSON in
 milliseconds. The check that earns it models a contact as a disc at the
-panel's density: a keypad can pass the 7 mm floor on every key and still
+panel's density: a keypad can pass the floor on every key and still
 misfire, because the floor is a property of the target and the misfire of the
 gap. Unknown: the hit model needs a conformance run against a real renderer;
 the 8 mm contact and misfire grade are chosen; and the backlog is real (three
