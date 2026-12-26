@@ -25,7 +25,7 @@ check reads what every open branch adds, not what it contains.
 - an id another open pull request adds that the history it shares with this branch already holds (a stack whose base moved on by a merge or a commit) is one allocation, not a collision; with that head's objects absent it still collides
 - a collision between two other open pull requests is reported and does not fail this branch
 - being unable to enumerate the open pull requests exits 2 and never 0, so `I could not ask` cannot be read as `no collision`; a register whose repository is missing, archived or renamed counts as unable, and the message names it
-- a public repository's run, a fork's pull request included, needs no secret: a register whose repository is not public is named and held to the floor in `ids.json`; with the reading token, or for a public register, a 404 still counts as unable
+- a public repository's run, a fork's pull request included, needs no secret: a register whose repository is not public is named and held to the floor in `ids.json`, and an id whose prefix has no floor there counts as unable; with the reading token, or for a public register, a 404 still counts as unable
 - the check is shown able to fail before a pass from it counts: `reqidcheck selftest` breaks the allocation each of those ways and confirms each break is caught
 - `reqidcheck selftest` passes on a depth-1 clone with no commit of its own: the one control that needs HEAD's parent prints that it was skipped and why, and every other control runs; on a clone with that parent it runs as before
 - the check runs in CI on every pull request
