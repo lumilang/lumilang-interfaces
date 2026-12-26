@@ -890,6 +890,15 @@ requirements:
     depends_on: [FMT-24]
     text: requirements/FMT-32.md
 
+  - id: FMT-35
+    title: "Every option of the language is found, with one meaning, wherever the language is described"
+    status: next
+    kind: constraint
+    projects: [lumilang]
+    repositories: [lumilang-engine, lumilang-tools, lumilang-ha]
+    depends_on: [FMT-22, FMT-24, WEB-12]
+    text: requirements/FMT-35.md
+
   - id: HA-1
     title: "The screen editor draws an edit on the panel's own renderer, outlines included, within 50 ms at p95"
     status: done
@@ -1710,7 +1719,7 @@ requirements:
 
   - id: REG-3
     title: A requirement id is allocated once across every open branch
-    status: done
+    status: gap
     kind: constraint
     projects: all
     repositories: [lumilang-firmware, lumilang-interfaces]
@@ -2221,8 +2230,8 @@ requirements:
     text: requirements/SRV-113.md
 
   - id: SRV-116
-    title: The service keeps one evidence report per board and run, refuses one that carries a secret, and answers nobody who asks for it
-    status: next
+    title: "The service keeps a board's report from before an install for 90 days, takes nothing that names the board or its owner's values, and returns it to nobody"
+    status: gap
     kind: constraint
     projects: [server]
     repositories: [lumilang-firmware, private-server]
@@ -2649,7 +2658,7 @@ requirements:
 
   - id: UI-68
     title: A finger moves every knob by a vertical drag unless the knob asks for circling, and a stroke keeps one gesture
-    status: next
+    status: gap
     kind: capability
     projects: [lumilang, panel]
     repositories: [lumilang-engine, lumilang-firmware]
@@ -3148,6 +3157,15 @@ requirements:
     repositories: [lumilang-engine, lumilang-tools]
     depends_on: [UI-198, FMT-16]
     text: requirements/UI-207.md
+
+  - id: UI-217
+    title: "What can be pressed stands out from what lies behind it, in every theme and mode"
+    status: open
+    kind: constraint
+    projects: [lumilang, panel, plugins]
+    repositories: [lumilang-engine, lumilang-firmware]
+    depends_on: [UI-1, UI-11, UI-61]
+    text: requirements/UI-217.md
 
   - id: WEB-8
     title: The LumiLang site is a manual - every example renders live and edits against the real schema
