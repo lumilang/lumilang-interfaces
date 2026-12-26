@@ -9,7 +9,7 @@ other places an id can live:
     has used, private ones included; an id at or below that floor was handed out once and is never reused;
   - each register's `requirements.yml` on its default branch, read through the GitHub API;
   - the `requirements.yml` additions of every open pull request in those repositories, except the entries, id
-    and title, this branch carries from one it has merged: a branch that lands several pull requests holds their ids.
+    and title, already in the history this branch shares with one: two branches that hold one allocation do not clash.
 
     reqidcheck check      the ids this branch adds are free everywhere
     reqidcheck show       the ids this branch adds
@@ -36,6 +36,8 @@ import regroot
 ORG = "lumilang"
 REGISTERS = ("lumilang-interfaces", "lumilang-firmware", "lumilang-engine", "lumilang-tools", "lumilang-ha",
              "lumilang-android", "private-requirements", "private-server")
+# A register whose repository has another name on GitHub; reqtrace.yml and ids.json keep the register's name.
+MOVED = {"lumilang-firmware": "lumilang-firmware-next", "lumilang-ha": "lumilang-homeassistant"}
 ID = r"[A-Z][A-Z0-9]*-?\d+"
 ADDED = re.compile(rf"^\+[ \t]*-[ \t]*id:[ \t]*({ID})[ \t]*$", re.M)
 ANY = re.compile(rf"^[ \t]*-[ \t]*id:[ \t]*({ID})[ \t]*$", re.M)
@@ -80,15 +82,36 @@ def api(path, raw=False):
     return body if raw else json.loads(body)
 
 
+def address(name):
+    """The API path of the repository that holds register `name`."""
+    return f"repos/{ORG}/{MOVED.get(name, name)}"
+
+
+def confirm_registers(ask=None):
+    """Refuse to judge by a repository nobody works in any more: an archived one still answers, with ids that stopped changing."""
+    for name in REGISTERS:
+        asked, answer = address(name).removeprefix("repos/"), (ask or api)(address(name))
+        if answer["full_name"].lower() != asked.lower():
+            raise CannotAsk(f"{asked} is now {answer['full_name']}: name it in MOVED of tools/reqidcheck.py")
+        if answer["archived"]:
+            raise CannotAsk(f"{asked} is archived: name the repository that holds the {name} register now in MOVED of tools/reqidcheck.py")
+
+
+def every_page(ask, path):
+    """Every item of a listing GitHub hands out a hundred at a time."""
+    items, page = [], 1
+    while True:
+        batch = ask(f"{path}per_page=100&page={page}")
+        items += batch
+        if len(batch) < 100:
+            return items
+        page += 1
+
+
 def live_ids(skip):
     """{register: ids on its default branch}, every register but `skip`."""
-    return {name: set(ANY.findall(api(f"repos/{ORG}/{name}/contents/requirements.yml", raw=True)))
+    return {name: set(ANY.findall(api(f"{address(name)}/contents/requirements.yml", raw=True)))
             for name in REGISTERS if name != skip}
-
-
-def contains(head, root):
-    """This branch holds the commit `head`; a commit this clone never fetched is not held."""
-    return subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", head, "HEAD"], capture_output=True).returncode == 0
 
 
 def entries(ref, root):
@@ -98,23 +121,25 @@ def entries(ref, root):
 
 
 def carried_ids(head, root):
-    """The ids of a pull request this branch has merged whose own entries, id and title, are still here: one allocation, not two.
-    An entry dropped or replaced by another meaning stays its pull request's, so a second use of its id is still refused."""
-    if not contains(head, root):
-        return set()
-    here = entries("HEAD", root)
-    return {rid for rid, title in entries(head, root).items() if here.get(rid) == title}
+    """The ids the history this branch shares with the pull request at `head` holds, id and title still the same on both sides:
+    one allocation, not two. An entry either side dropped or gave another meaning is not, nor is any of a head never fetched."""
+    shared = subprocess.run(["git", "-C", str(root), "merge-base", "--all", head, "HEAD"], capture_output=True, text=True)
+    here, theirs = entries("HEAD", root), entries(head, root)
+    return {rid for commit in shared.stdout.split() for rid, title in entries(commit, root).items()
+            if here.get(rid) == title == theirs.get(rid)}
 
 
 def open_pull_ids(skip_branch, ask=None, root=regroot.ROOT, repository=regroot.REPOSITORY):
     """{"repo#N": ids its requirements.yml adds} for every open pull request but this branch's own, less what this branch carries of it."""
     ask, out = ask or api, {}
     for name in REGISTERS:
-        for pull in ask(f"repos/{ORG}/{name}/pulls?state=open&per_page=100"):
+        for pull in every_page(ask, f"{address(name)}/pulls?state=open&"):
             if name == repository and pull["head"]["ref"] == skip_branch:
                 continue
-            for changed in ask(f"repos/{ORG}/{name}/pulls/{pull['number']}/files?per_page=100"):
+            for changed in every_page(ask, f"{address(name)}/pulls/{pull['number']}/files?"):
                 if changed["filename"] == "requirements.yml":
+                    if "patch" not in changed and changed.get("changes"):
+                        raise CannotAsk(f"GitHub shows no diff of requirements.yml in {name}#{pull['number']}")
                     ids = set(ADDED.findall(changed.get("patch") or ""))
                     out[f"{name}#{pull['number']}"] = ids - carried_ids(pull["head"]["sha"], root) if ids and name == repository else ids
     return out
@@ -169,6 +194,7 @@ def cmd_check(_args):
     base = "origin/" + (os.environ.get("GITHUB_BASE_REF") or "main")
     own_main = register_ids(base)
     branch = os.environ.get("GITHUB_HEAD_REF") or git("rev-parse", "--abbrev-ref", "HEAD").strip()
+    confirm_registers()
     elsewhere = live_ids(regroot.REPOSITORY)
     elsewhere.update(open_pull_ids(branch))
     found = faults(mine, own_main, table.get("floor", {}), elsewhere)
@@ -202,7 +228,7 @@ def merged_pull_cases():
         def rivals(sha, name=home, branch="one"):
             """The ids a pull request at `sha` adding HW-400 still holds against the branch checked out."""
             def ask(path):
-                if path.startswith(f"repos/{ORG}/{name}/pulls?"):
+                if path.startswith(f"{address(name)}/pulls?"):
                     return [{"number": 1, "head": {"ref": branch, "sha": sha}}]
                 return [{"filename": "requirements.yml", "patch": "+  - id: HW-400\n"}] if "/files" in path else []
             return set().union(*open_pull_ids("train", ask, scratch, home).values())
@@ -215,7 +241,7 @@ def merged_pull_cases():
         other = commit({"HW-1": "old", "HW-400": "a pump"})
         run("checkout", "-qb", "train", head)
         cases += [("a pull request this branch has merged is no rival for its own entry", rivals(head), set()),
-                  ("one whose newer head is not merged is", rivals(newer), {"HW-400"}),
+                  ("nor is one that went on after this branch took it in", rivals(newer), set()),
                   ("an unrelated one with the same id is", rivals(other), {"HW-400"}),
                   ("one whose head this clone never fetched is", rivals("0" * 40), {"HW-400"}),
                   ("one of another repository is, whatever its head", rivals(head, "lumilang-engine"), {"HW-400"}),
@@ -226,6 +252,51 @@ def merged_pull_cases():
         commit({"HW-1": "old", "HW-400": "a third meaning"})
         cases += [("a merged one whose id the branch gave another meaning is", rivals(head), {"HW-400"})]
     return cases
+
+
+def open_pull_clash():
+    """What a firmware branch adding HW-500 is told while another open pull request of the firmware's repository adds it too,
+    as the last of more changed files than one page of GitHub's answer holds."""
+    pulls = [{"number": number, "head": {"ref": branch, "sha": "0" * 40}} for number, branch in ((1, "mine"), (2, "theirs"))]
+    files = [{"filename": f"requirements/{number}.md"} for number in range(100)]
+    files.append({"filename": "requirements.yml", "patch": "+  - id: HW-500\n"})
+
+    def ask(path):
+        if not path.startswith("repos/lumilang/lumilang-firmware-next/"):
+            return []
+        page = int(path.rpartition("page=")[2])
+        return (files if "/files" in path else pulls)[100 * (page - 1):100 * page]
+    return faults({"HW-500"}, set(), {}, open_pull_ids("mine", ask, repository="lumilang-firmware"))
+
+
+def unreadable_register_cases():
+    """(what, the refusal) for each way the firmware's register can be out of reach; an empty refusal is a check that missed it."""
+    def refusal(call):
+        try:
+            call()
+        except CannotAsk as error:
+            return str(error)
+        return ""
+
+    def answering(**changed):
+        def ask(path):
+            answer = {"full_name": path.removeprefix("repos/"), "archived": False}
+            return answer | changed if path.endswith("/lumilang-firmware-next") else answer
+        return ask
+
+    def missing(path):
+        raise CannotAsk(f"GET {path}: HTTP Error 404: Not Found")
+
+    def no_diff(path):
+        return [{"filename": "requirements.yml", "changes": 9000}] if "/files" in path else [{"number": 1, "head": {"ref": "one", "sha": ""}}]
+    kept = {name: os.environ.pop(name) for name in ("LUMILANG_READ_TOKEN", "GH_TOKEN", "GITHUB_TOKEN") if name in os.environ}
+    no_token = refusal(confirm_registers)
+    os.environ.update(kept)
+    return [("no token", no_token), ("a 404", refusal(lambda: confirm_registers(missing))),
+            ("an archived repository", refusal(lambda: confirm_registers(answering(archived=True)))),
+            ("a renamed repository", refusal(lambda: confirm_registers(answering(full_name="lumilang/elsewhere")))),
+            ("a diff GitHub leaves out", refusal(lambda: open_pull_ids("mine", no_diff))),
+            ], refusal(lambda: confirm_registers(answering()))
 
 
 def cmd_selftest(_args):
@@ -253,6 +324,15 @@ def cmd_selftest(_args):
     for what, answer, expect in merged_pull_cases():
         bad += answer != expect
         print(f"{'ok  ' if answer == expect else 'FAIL'} {what}: {sorted(answer)}")
+    clash = open_pull_clash()
+    bad += clash != ["HW-500: already taken in lumilang-firmware#2"]
+    print(f"{'ok  ' if clash == ['HW-500: already taken in lumilang-firmware#2'] else 'FAIL'} two open pull requests of the firmware's repository adding one id: {clash}")
+    refused, readable = unreadable_register_cases()
+    for what, message in refused:
+        bad += not message
+        print(f"{'ok  ' if message else 'FAIL'} {what} is refused: {message or 'nothing said'}")
+    bad += bool(readable)
+    print(f"{'FAIL' if readable else 'ok  '} repositories that answer under their own names are read: {readable or 'yes'}")
     found = ADDED.findall("+  - id: UI-7\n   - id: UI-8\n+  - id: D2\n")
     bad += found != ["UI-7", "D2"]
     print(f"{'ok  ' if found == ['UI-7', 'D2'] else 'FAIL'} an added id line is read from a diff: {found}")

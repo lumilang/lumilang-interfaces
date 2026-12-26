@@ -24,7 +24,7 @@ check reads what every open branch adds, not what it contains.
 - a branch whose open pull request merges into another branch is read against that branch, as GitHub reads every other pull request, so an id the base already holds is not its allocation; an id it adds itself that another open pull request adds still fails; with no pull request yet it is read against `main`
 - an id another open pull request adds that the history it shares with this branch already holds (a stack whose base moved on by a merge or a commit) is one allocation, not a collision; with that head's objects absent it still collides
 - a collision between two other open pull requests is reported and does not fail this branch
-- being unable to enumerate the open pull requests exits 2 and never 0, so `I could not ask` cannot be read as `no collision`
+- being unable to enumerate the open pull requests exits 2 and never 0, so `I could not ask` cannot be read as `no collision`; a register whose repository is missing, archived or renamed counts as unable, and the message names it
 - the check is shown able to fail before a pass from it counts: `reqidcheck selftest` breaks the allocation each of those ways and confirms each break is caught
 - `reqidcheck selftest` passes on a depth-1 clone with no commit of its own: the one control that needs HEAD's parent prints that it was skipped and why, and every other control runs; on a clone with that parent it runs as before
 - the check runs in CI on every pull request
