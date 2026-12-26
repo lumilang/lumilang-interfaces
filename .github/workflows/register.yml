@@ -41,9 +41,17 @@ jobs:
       - name: The shared register traces into these tools, and every reference resolves
         timeout-minutes: 3
         run: python3 tools/reqtrace.py check
+      # Without the private register, so a fork's pull request runs it too.
+      - name: No private host, link or wording is in a file or a commit this change adds
+        timeout-minutes: 3
+        env: {BASE: "${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}"}
+        run: |
+          span=
+          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then span="--history $BASE..HEAD"; fi
+          python3 tools/leakcheck.py check $span
       # Pull requests only: in the merge queue the tool would not recognise the pull request's own ids; `reqtrace.py check` runs there.
       - name: An id this change adds is free in every LumiLang register
         if: github.event_name == 'pull_request'
         timeout-minutes: 3
-        env: {GITHUB_BASE_REF: "${{ github.base_ref }}"}
+        env: {GITHUB_BASE_REF: "${{ github.base_ref }}", GH_TOKEN: "${{ github.token }}"}
         run: python3 tools/reqidcheck.py check

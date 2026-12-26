@@ -4,7 +4,7 @@
 
 Plugins have a fast host loop, but the operating system they all run inside
 (`panel/main/`: boot order, the WEB-3 configuration handshake, Wi-Fi joining,
-lock and clock screens, the store, the OTA watch) has the slowest loop and
+the panel's own screens, the store, the OTA watch) has the slowest loop and
 least coverage: a change costs a configure, a cross compile, a link and a QEMU
 boot, so it is changed without being run. The emulator skips it, booting
 straight into the composed set, so the paths that exist only on hardware have

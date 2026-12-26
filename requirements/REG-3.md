@@ -25,8 +25,12 @@ check reads what every open branch adds, not what it contains.
 - an id another open pull request adds that the history it shares with this branch already holds (a stack whose base moved on by a merge or a commit) is one allocation, not a collision; with that head's objects absent it still collides
 - a collision between two other open pull requests is reported and does not fail this branch
 - being unable to enumerate the open pull requests exits 2 and never 0, so `I could not ask` cannot be read as `no collision`; a register whose repository is missing, archived or renamed counts as unable, and the message names it
+- a public repository's run, a fork's pull request included, needs no secret: a register whose repository is not public is named and held to the floor in `ids.json`, and an id whose prefix has no floor there counts as unable; with the reading token, or for a public register, a 404 still counts as unable
 - the check is shown able to fail before a pass from it counts: `reqidcheck selftest` breaks the allocation each of those ways and confirms each break is caught
 - `reqidcheck selftest` passes on a depth-1 clone with no commit of its own: the one control that needs HEAD's parent prints that it was skipped and why, and every other control runs; on a clone with that parent it runs as before
+- every LumiLang repository that keeps its own register is among those the check reads, and one that is left out fails a test that names it: NOT HELD, the list is kept by hand
+- no two registers hold one id with two meanings: NOT HELD, WEB-109, WEB-110 and WEB-113 to WEB-119 stand in the website's register and in the firmware's
+- each floor in `ids.json` is the highest id in use: NOT HELD, it is raised by hand, and stays lower while an open pull request holds a lower id
 - the check runs in CI on every pull request
 
 ## note
@@ -42,4 +46,3 @@ it had added. The branch is now named from `GITHUB_HEAD_REF`, `CI_HEAD_REF`,
 then the checked-out branch, and the check exits 2 if none answers. Another
 branch's collision is printed, not failed, or people would switch the check
 off. It does not allocate ids: that needs a lock across a dozen branches.
-
