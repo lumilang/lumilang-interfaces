@@ -17,7 +17,8 @@ other places an id can live:
 
 An id this branch adds is one on a `+  - id: X` line of its diff against the merge base with the branch it
 lands on (GITHUB_BASE_REF, else origin/main). The API token comes from LUMILANG_READ_TOKEN, GH_TOKEN or
-GITHUB_TOKEN. Exit 0 free, 1 taken, 2 the question could not be asked: "could not check" is not "fine".
+GITHUB_TOKEN. A public repository's own token, a fork's pull request included, cannot see the registers in NOT_PUBLIC:
+without LUMILANG_READ_TOKEN they are named and left to the floor in `ids.json`. Exit 0 free, 1 taken, 2 the question could not be asked: "could not check" is not "fine".
 @req REG-3
 """
 import argparse
@@ -41,6 +42,8 @@ REGISTERS = ("lumilang-interfaces", "lumilang-firmware", "lumilang-engine", "lum
              "lumilang-android", "private-requirements", "private-server")
 # A register whose repository has another name on GitHub; reqtrace.yml and ids.json keep the register's name.
 MOVED = {"lumilang-firmware": "lumilang-firmware-next", "lumilang-ha": "lumilang-homeassistant"}
+# Registers whose repository is not public. Only these may answer 404, and only to a run without LUMILANG_READ_TOKEN.
+NOT_PUBLIC = ("lumilang-android", "private-requirements", "private-server")
 ID = r"[A-Z][A-Z0-9]*-?\d+"
 ADDED = re.compile(rf"^\+[ \t]*-[ \t]*id:[ \t]*({ID})[ \t]*$", re.M)
 ANY = re.compile(rf"^[ \t]*-[ \t]*id:[ \t]*({ID})[ \t]*$", re.M)
@@ -92,7 +95,7 @@ def api(path, raw=False):
     try:
         body = fetched(request)
     except (OSError, http.client.HTTPException) as error:
-        raise CannotAsk(f"GET {path}: {error}")
+        raise CannotAsk(f"GET {path}: {error}") from error
     return body if raw else json.loads(body)
 
 
@@ -102,13 +105,23 @@ def address(name):
 
 
 def confirm_registers(ask=None):
-    """Refuse to judge by a repository nobody works in any more: an archived one still answers, with ids that stopped changing."""
+    """The registers this run can read. Refuse to judge by a repository nobody works in any more: an archived one still answers,
+    with ids that stopped changing."""
+    readable = []
     for name in REGISTERS:
-        asked, answer = address(name).removeprefix("repos/"), (ask or api)(address(name))
+        try:
+            asked, answer = address(name).removeprefix("repos/"), (ask or api)(address(name))
+        except CannotAsk as error:
+            if name in NOT_PUBLIC and getattr(error.__cause__, "code", None) == 404 and not os.environ.get("LUMILANG_READ_TOKEN"):
+                print(f"reqidcheck: {name} is not public: its ids are checked against the floor in ids.json alone")
+                continue
+            raise
         if answer["full_name"].lower() != asked.lower():
             raise CannotAsk(f"{asked} is now {answer['full_name']}: name it in MOVED of tools/reqidcheck.py")
         if answer["archived"]:
             raise CannotAsk(f"{asked} is archived: name the repository that holds the {name} register now in MOVED of tools/reqidcheck.py")
+        readable.append(name)
+    return readable
 
 
 def every_page(ask, path):
@@ -122,10 +135,10 @@ def every_page(ask, path):
         page += 1
 
 
-def live_ids(skip):
-    """{register: ids on its default branch}, every register but `skip`."""
+def live_ids(skip, registers=REGISTERS):
+    """{register: ids on its default branch}, each of `registers` but `skip`."""
     return {name: set(ANY.findall(api(f"{address(name)}/contents/requirements.yml", raw=True)))
-            for name in REGISTERS if name != skip}
+            for name in registers if name != skip}
 
 
 def entries(ref, root):
@@ -143,10 +156,10 @@ def carried_ids(head, root):
             if here.get(rid) == title == theirs.get(rid)}
 
 
-def open_pull_ids(skip_branch, ask=None, root=regroot.ROOT, repository=regroot.REPOSITORY):
+def open_pull_ids(skip_branch, ask=None, root=regroot.ROOT, repository=regroot.REPOSITORY, registers=REGISTERS):
     """{"repo#N": ids its requirements.yml adds} for every open pull request but this branch's own, less what this branch carries of it."""
     ask, out = ask or api, {}
-    for name in REGISTERS:
+    for name in registers:
         for pull in every_page(ask, f"{address(name)}/pulls?state=open&"):
             if name == repository and pull["head"]["ref"] == skip_branch:
                 continue
@@ -208,14 +221,14 @@ def cmd_check(_args):
     base = "origin/" + (os.environ.get("GITHUB_BASE_REF") or "main")
     own_main = register_ids(base)
     branch = os.environ.get("GITHUB_HEAD_REF") or git("rev-parse", "--abbrev-ref", "HEAD").strip()
-    confirm_registers()
-    elsewhere = live_ids(regroot.REPOSITORY)
-    elsewhere.update(open_pull_ids(branch))
+    readable = confirm_registers()
+    elsewhere = live_ids(regroot.REPOSITORY, readable)
+    elsewhere.update(open_pull_ids(branch, registers=readable))
     found = faults(mine, own_main, table.get("floor", {}), elsewhere)
     for line in found:
         print(f"reqidcheck: {line}")
     if not found:
-        print(f"reqidcheck: {', '.join(sorted(mine))} free in every LumiLang register and open pull request")
+        print(f"reqidcheck: {', '.join(sorted(mine))} free in {len(readable)} of {len(REGISTERS)} LumiLang registers and their open pull requests")
     return 1 if found else 0
 
 
@@ -313,6 +326,32 @@ def unreadable_register_cases():
             ], refusal(lambda: confirm_registers(answering()))
 
 
+def not_public_cases():
+    """(what, registers left out or the refusal, the same expected): a 404 is accepted only of a register that is not public, and only
+    from a run without the token that reads it."""
+    def hidden(*names):
+        def ask(path):
+            if path.rpartition("/")[2] in names:
+                raise CannotAsk(f"GET {path}: not found") from urllib.error.HTTPError(path, 404, "Not Found", {}, None)
+            return {"full_name": path.removeprefix("repos/"), "archived": False}
+        return ask
+
+    def left_out(reader_token, *names):
+        kept = os.environ.pop("LUMILANG_READ_TOKEN", None)
+        if reader_token:
+            os.environ["LUMILANG_READ_TOKEN"] = "x"
+        try:
+            return sorted(set(REGISTERS) - set(confirm_registers(hidden(*names))))
+        except CannotAsk:
+            return "refused"
+        finally:
+            os.environ.pop("LUMILANG_READ_TOKEN", None)
+            os.environ.update({"LUMILANG_READ_TOKEN": kept} if kept else {})
+    return [("without the reading token the registers that are not public are left to the floor", left_out(False, *NOT_PUBLIC), sorted(NOT_PUBLIC)),
+            ("with it, one that answers 404", left_out(True, "private-server"), "refused"),
+            ("a public register that answers 404", left_out(False, "lumilang-engine"), "refused")]
+
+
 def retry_cases():
     """(what, how it ended and the requests made, the same expected) for each kind of failed request."""
     def asked(*answers):
@@ -370,6 +409,9 @@ def cmd_selftest(_args):
     for what, ending, expect in retry_cases():
         bad += ending != expect
         print(f"{'ok  ' if ending == expect else 'FAIL'} {what}: {ending[0]} after {ending[1]} request(s)")
+    for what, answer, expect in not_public_cases():
+        bad += answer != expect
+        print(f"{'ok  ' if answer == expect else 'FAIL'} {what}: {answer}")
     refused, readable = unreadable_register_cases()
     for what, message in refused:
         bad += not message

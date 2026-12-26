@@ -6,13 +6,14 @@ its ids, its entries' titles and every run of eight words in their need, accepts
 `leak-terms.txt` (names of other products and of the private infrastructure: hosts, addresses, domains), plus
 the business and licensing-strategy wording below.
 
-    leakcheck.py check   --private DIR [--root DIR] [--history BASE..HEAD]
+    leakcheck.py check   [--private DIR] [--root DIR] [--history BASE..HEAD]
     leakcheck.py selftest
 
 `check` reads this repository's register (requirements.yml, requirements/, lumilang-interfaces' own when it is
 the checked root) for every pattern, and every tracked text file for an `@req` marker or a link that names a
 private id or private-requirements' content. `--history` also reads the lines every commit in the range adds,
-so a leak a later commit removed still fails. Exit 0 clean, 1 a leak, 2 the private register could not be read.
+so a leak a later commit removed still fails. Without `--private`, as in a public repository's own workflow, only the
+wording and the links are looked for, and the last line says so. Exit 0 clean, 1 a leak, 2 the private register could not be read.
 """
 import argparse
 import re
@@ -42,9 +43,13 @@ def shingles(text):
 
 
 class Private:
-    """The patterns one private register yields."""
+    """The patterns one private register yields; none without a directory."""
 
     def __init__(self, directory):
+        self.ids, self.titles, self.phrases, self.terms = set(), set(), set(), []
+        self.id_rx = self.marker_rx = re.compile("(?!)")
+        if directory is None:
+            return
         directory = Path(directory)
         if not (directory / "requirements.yml").is_file():
             raise FileNotFoundError(f"{directory}: no private register")
@@ -160,6 +165,8 @@ def cmd_check(args):
     for line in sorted(set(found)):
         print(f"leakcheck: {line}")
     print(f"leakcheck: {len(set(found))} leak(s)" if found else
+          "leakcheck: no business wording and no link into the private register; no private register was given, so its ids and "
+          "text were not looked for" + (f", history {args.history}" if args.history else "") if args.private is None else
           f"leakcheck: clean against {len(private.ids)} private ids, {len(private.phrases)} phrases, "
           f"{len(private.terms)} terms" + (f", history {args.history}" if args.history else ""))
     return 1 if found else 0
@@ -215,6 +222,10 @@ def cmd_selftest(_args):
             caught = bool(scan_tree(public, pattern))
             bad += caught != expect
             print(f"{'ok  ' if caught == expect else 'FAIL'} {what}: {'caught' if caught else 'clean'}")
+        without = [bool(scan_register_text("r.md", text, Private(None))) for text in
+                   ("It grows revenue.", "github.com/lumilang/private-requirements" + "/blob/main/x.md", "See ZQX-9.")]
+        bad += without != [True, True, False]
+        print(f"{'ok  ' if without == [True, True, False] else 'FAIL'} without a private register, wording and links alone are caught: {without}")
         # history: a leak one commit adds and the next removes is still caught
         (public / "requirements/PUB-1.md").write_text("# PUB-1 - A public thing\n\n## need\n\nSee ZQX-9.\n")
         subprocess.run(["git", "-C", str(public), "commit", "-qam", "leak"], check=True, env=env)
@@ -233,7 +244,7 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
     run = sub.add_parser("check")
-    run.add_argument("--private", required=True)
+    run.add_argument("--private")
     run.add_argument("--root", default=str(reqtrace.ROOT))
     run.add_argument("--history")
     run.set_defaults(fn=cmd_check)

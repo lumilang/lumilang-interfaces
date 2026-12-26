@@ -37,5 +37,5 @@ jobs:
       - name: An id this change adds is free in every LumiLang register
         if: github.event_name == 'pull_request'
         timeout-minutes: 3
-        env: {GITHUB_BASE_REF: "${{ github.base_ref }}"}
+        env: {GITHUB_BASE_REF: "${{ github.base_ref }}", GH_TOKEN: "${{ github.token }}"}
         run: python3 tools/reqidcheck.py check
