@@ -1798,6 +1798,15 @@ requirements:
     depends_on: [REG-1, REG-10]
     text: requirements/REG-13.md
 
+  - id: REG-16
+    title: Nothing private is in a public repository, and the check that says so repeats nothing of it
+    status: gap
+    kind: constraint
+    projects: all
+    repositories: [lumilang-interfaces]
+    depends_on: [REG-1]
+    text: requirements/REG-16.md
+
   - id: SEC-1
     title: TLS, per-device credentials, and secrets at rest
     status: parked
