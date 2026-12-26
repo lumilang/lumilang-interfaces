@@ -30,6 +30,14 @@ jobs:
       - name: The id check and the leak check can fail
         timeout-minutes: 3
         run: python3 tools/reqidcheck.py selftest && python3 tools/leakcheck.py selftest
+      - name: The library the vectors' reference computes with
+        timeout-minutes: 5
+        run: python3 -m venv --system-site-packages "$RUNNER_TEMP/crypto" && "$RUNNER_TEMP/crypto/bin/pip" install --quiet --disable-pip-version-check cryptography==48.0.1
+      - name: The panel contract's vectors are what its reference computes, asked from outside too
+        timeout-minutes: 3
+        run: |
+          python="$RUNNER_TEMP/crypto/bin/python"
+          "$python" tools/mcppanel.py check --with "$python tools/mcppanel.py answer"
       - name: The shared register traces into these tools, and every reference resolves
         timeout-minutes: 3
         run: python3 tools/reqtrace.py check
