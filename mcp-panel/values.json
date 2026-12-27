@@ -1,0 +1,84 @@
+{
+  "about": "Every number, name and permission of the contract in CONTRACT.md. Both sides read or generate from this file; none is written twice. Times are seconds, sizes bytes. The entries under proposed are defaults that may still change; a side keeps each in one place.",
+  "version": 1,
+  "proposed": {
+    "code_characters": 8,
+    "window_name_characters": 3,
+    "code_valid_s": 600,
+    "code_new_every_s": 300,
+    "pairing_page_idle_s": 900,
+    "ask_on_panel": true,
+    "ask_timeout_s": 60,
+    "trust_s": 604800,
+    "renew_prompt_last_s": 86400,
+    "renew_ask_every_s": 86400,
+    "prompt_deaf_ms": 1000,
+    "encrypt_up": true,
+    "input_every_ms": 500,
+    "wrong_codes_per_account": 5,
+    "wrong_codes_per_address": 20,
+    "wrong_codes_window_s": 600,
+    "wrong_codes_total_per_minute": 600,
+    "failed_exchanges_per_account_and_window": 3,
+    "failed_exchanges_per_code_on_panel": 30,
+    "waiting_panels_per_address": 4,
+    "waiting_panels_per_network": 20,
+    "ended_kept_s": 2592000
+  },
+  "fixed": {
+    "code_alphabet": "0123456789ABCDEFGHJKMNPQRSTVWXYZ",
+    "frame_default_expiry_s": 60,
+    "frame_expiry_max_s": 300,
+    "release_expiry_s": 2592000,
+    "clock_tolerance_s": 30,
+    "answer_wait_s": 20,
+    "certificate_wait_s": 60,
+    "share_wait_s": 10,
+    "guest_max_s": 1500,
+    "certificate_life_s": 7776000,
+    "certificate_renew_after_s": 1296000,
+    "certificate_grace_s": 31536000,
+    "hello_retry_s": [5, 10, 20, 40, 60],
+    "call_answer_every_s": 10,
+    "reconnect_first_s": 2,
+    "reconnect_max_s": 120,
+    "keepalive_s": 60,
+    "pairing_message_max": 2048,
+    "handshake_frame_max": 1024
+  },
+  "kinds": {
+    "dn": {
+      "welcome": {"session": false}, "no": {"session": false}, "call": {"session": false},
+      "screen": {"session": true}, "state": {"session": true}, "clear": {"session": true}, "tool": {"session": true},
+      "ask-renew": {"session": true}, "remove": {"session": true}
+    },
+    "up": {
+      "hello": {"session": false}, "release": {"session": false},
+      "status": {"session": true}, "answer": {"session": true}, "input": {"session": true}, "log": {"session": true}
+    }
+  },
+  "why": {
+    "pairing_end": ["code", "expired", "busy", "limit", "timeout", "refused", "account", "fault"],
+    "no": ["pairing_unknown", "trust_ended", "encryption_required", "version"],
+    "answer": ["bad_request", "unknown_kind", "unknown_tool", "permission", "too_big", "busy", "no_screen", "home_server", "document", "failed"],
+    "agent": ["code_missing", "code_wrong", "code_expired", "limited", "waiting", "refused", "timed_out", "panel_unknown", "trust_ended", "not_connected", "no_answer"]
+  },
+  "permissions": {
+    "screens": {
+      "granted_by_pairing": true,
+      "kinds": ["screen", "state", "clear"],
+      "verbs": ["ALIVE", "INFO", "HEALTH", "MEM", "WAKE"],
+      "verbs_while_agent_screen_shown": ["TREE", "TAP", "DOWN", "MOVE", "UP", "SWIPE", "SCROLL", "SCROLLTO"]
+    },
+    "logs": {"tools": ["panel_log"], "verbs": ["DEBUG"]},
+    "network-discovery": {
+      "tools": ["panel_net_scope", "panel_net_discover", "panel_net_ping", "panel_net_portscan", "panel_net_mdns", "panel_net_ssdp"],
+      "verbs": ["SCOPE", "DISCOVER", "PING", "PORTSCAN", "SSDPSCAN", "MDNSSCAN"]
+    },
+    "network-requests": {"tools": ["panel_http"]},
+    "bluetooth": {"tools": ["panel_ble_scan"], "verbs": ["BLESCAN"]},
+    "scripts": {"tools": ["panel_py_arm", "panel_py_run", "panel_py_console"], "verbs": ["PLUGSTART", "PLUGSTOP"]}
+  },
+  "tools_without_permission": ["panel_py_stop"],
+  "tools_that_reach_no_panel": ["panel_list", "panel_guide", "panel_app_try", "panel_samples"]
+}

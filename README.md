@@ -33,6 +33,7 @@ repositories build that together. This one holds what they must agree on:
   `requirements/FIELDS.md` names the fields.
 - `ids.json`: the ids each repository may use.
 - `vectors/`: test vectors that two implementations must answer alike.
+- `mcp-panel/`: what a panel and the MCP service say to each other (a draft; nothing speaks it yet).
 - `tools/`: the register tools every LumiLang repository runs.
 
 Code carries `@req <ID>` markers. `python3 tools/reqtrace.py check` holds both directions: every marker names an
