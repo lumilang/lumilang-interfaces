@@ -42,7 +42,7 @@ ORG = "lumilang"
 REGISTERS = ("lumilang-interfaces", "lumilang-firmware", "lumilang-engine", "lumilang-tools", "lumilang-ha",
              "lumilang-android", "lumilang-web", "private-mcp", "private-requirements", "private-server")
 # A register whose repository has another name on GitHub; reqtrace.yml and ids.json keep the register's name.
-MOVED = {"lumilang-firmware": "lumilang-firmware-next", "lumilang-ha": "lumilang-homeassistant"}
+MOVED = {"lumilang-firmware": "firmware-clean", "lumilang-ha": "lumilang-homeassistant"}
 # Registers whose repository is not public. Only these may answer 404, and only to a run without LUMILANG_READ_TOKEN.
 NOT_PUBLIC = ("lumilang-firmware", "lumilang-android", "lumilang-web", "private-mcp", "private-requirements", "private-server")
 ID = r"[A-Z][A-Z0-9]*-?\d+"
@@ -298,7 +298,7 @@ def open_pull_clash():
     files.append({"filename": "requirements.yml", "patch": "+  - id: HW-500\n"})
 
     def ask(path):
-        if not path.startswith("repos/lumilang/lumilang-firmware-next/"):
+        if not path.startswith("repos/lumilang/firmware-clean/"):
             return []
         page = int(path.rpartition("page=")[2])
         return (files if "/files" in path else pulls)[100 * (page - 1):100 * page]
@@ -317,7 +317,7 @@ def unreadable_register_cases():
     def answering(**changed):
         def ask(path):
             answer = {"full_name": path.removeprefix("repos/"), "archived": False}
-            return answer | changed if path.endswith("/lumilang-firmware-next") else answer
+            return answer | changed if path.endswith("/firmware-clean") else answer
         return ask
 
     def missing(path):
