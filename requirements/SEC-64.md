@@ -38,5 +38,10 @@ The agent then finds the panel in the account. No code is shown or typed.
 
 Owner request 2026-12-27: a connected panel should not need a second pairing; Home Assistant facilitates the trust
 and the panel can ask for it through Home Assistant. It is a second route beside SEC-41, which keeps the code.
+
+Decided 2026-12-27 (owner): anyone standing at the panel can pair it by holding "Allow"; being at the glass is the
+consent, and that holds for this route's holds too. A pairing made this way still goes to the account Home Assistant
+is signed in to, not to one chosen by the person at the panel.
+
 Lines marked "proposed", and the concept's two holds and ticket, are recommendations awaiting a decision. Open:
 whether an agent's screen may show on a panel that also shows a Home Assistant screen; this entry needs that it may.
