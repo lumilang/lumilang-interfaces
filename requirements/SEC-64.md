@@ -1,4 +1,4 @@
-# SEC-63 — A panel connected to Home Assistant is paired with the account's AI through it, without a code
+# SEC-64 — A panel connected to Home Assistant is paired with the account's AI through it, without a code
 
 ## need
 
