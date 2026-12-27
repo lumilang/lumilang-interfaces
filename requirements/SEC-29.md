@@ -10,7 +10,7 @@ untrusted input is written down there before it lands.
 
 ## accepts
 
-- private-requirements' security/README.md holds one row per surface with id, area, finding, severity, status, mitigation, enforcement, tracking and reproducer, and an area file holds its analysis (`python3 tools/surfacecheck.py check`)
+- private-requirements' security/README.md holds one row per surface with id, area, finding, severity, status, mitigation, enforcement, tracking and reproducer, and an area file holds its analysis (private-requirements' `tools/surfacecheck.py check`, a step of its CI)
 - the check refuses an empty cell, a mitigated row that names no pull request or decision, or no enforcement file that exists, an open row without a tracking issue or an open register entry, an accepted row without a decision, a reproducer folder no row names (`python3 tools/surfacecheck.py selftest`, one broken tree for each)
 - a mitigated finding's reproducers are cases the firmware's `panel/test/test_surface_reproducers.py` runs under ASan and UBSan, in private-requirements' CI against a pinned lumilang-firmware commit, and each aborted on the audited commit
 - nothing under security/ holds a token, key, address, e-mail or personal name (the same check)
