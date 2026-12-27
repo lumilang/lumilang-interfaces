@@ -36,8 +36,6 @@ import tempfile
 import warnings
 from pathlib import Path
 
-import reqtrace
-
 SHINGLE = 8
 WORDING = re.compile(r"(?i)\b(revenue|affiliate|payouts?|monetis\w*|monetiz\w*|commercial licen[cs]e\w*|"
                      r"dual[- ]licens\w*|competitors?|market[- ](?:reach|share)|business model|unpaid path|"
@@ -90,6 +88,7 @@ class Private:
         self.id_rx = self.marker_rx = re.compile("(?!)")
         if directory is None:
             return
+        import reqtrace  # here, not above: it reads the repository's reqtrace.yml, and an error in that is withheld too
         directory = Path(directory)
         if not (directory / "requirements.yml").is_file():
             raise Unreadable("the private register: no requirements.yml in the directory given")
@@ -269,6 +268,9 @@ def cmd_check(args):
     try:
         with warnings.catch_warnings(), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             warnings.simplefilter("ignore")
+            if args.root is None:
+                import regroot
+                args.root = str(regroot.ROOT)
             private = Private(args.private)
             base = args.history.split("..")[0] if ".." in (args.history or "") else None
             public = set(paths(git(args.root, "ls-tree", "-r", "-z", "--name-only", "--full-tree", base))) if base else ()
@@ -354,7 +356,7 @@ def cmd_selftest(_args):
             """Run the command as CI does: its exit code, every place it must name, and nothing of what it found."""
             nonlocal bad
             ran = subprocess.run([sys.executable, __file__, "check", "--private", str(private), "--root", str(public), *extra],
-                                 capture_output=True, text=True)
+                                 capture_output=True, text=True, env=dict(env, REQTRACE_ROOT=str(public)))
             said = ran.stdout + ran.stderr
             repeated = re.search(r"(?i)zqx|ferry|passenger|\n::|harbour|quay|tail12|big-cat|revenue|traceback", said)
             fine = ran.returncode == code and all(place in said for place in places) and not repeated
@@ -414,6 +416,10 @@ def cmd_selftest(_args):
               [" message:3: ", " file 1: its name", " file 1:2: "], ["--history", "HEAD~3..HEAD"])
         judge("a range that does not exist", 2, extra=["--history", "ferry..HEAD"])
         judge("no private register", 2, private=tmp / "ferry")
+        (private / "ferry.txt").write_text("ferry: [quay-12\n")
+        (public / "reqtrace.yml").symlink_to(private / "ferry.txt")
+        judge("a reqtrace.yml linked to a private file", 2)
+        (public / "reqtrace.yml").unlink()
         (private / "requirements/ZQX-9.md").rename(private / "kept.md")
         judge("a private entry without its text", 2)
         (private / "kept.md").rename(private / "requirements/ZQX-9.md")
@@ -430,7 +436,7 @@ def main():
     sub = parser.add_subparsers(dest="cmd", required=True)
     run = sub.add_parser("check")
     run.add_argument("--private")
-    run.add_argument("--root", default=str(reqtrace.ROOT))
+    run.add_argument("--root")
     run.add_argument("--history")
     run.set_defaults(fn=cmd_check)
     sub.add_parser("selftest").set_defaults(fn=cmd_selftest)
