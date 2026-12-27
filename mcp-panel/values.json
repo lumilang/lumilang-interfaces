@@ -21,7 +21,9 @@
     "wrong_codes_total_per_minute": 600,
     "failed_exchanges_per_account_and_window": 3,
     "failed_exchanges_per_code_on_panel": 30,
-    "waiting_panels_per_address": 4
+    "waiting_panels_per_address": 4,
+    "waiting_panels_per_network": 20,
+    "ended_kept_s": 2592000
   },
   "fixed": {
     "code_alphabet": "0123456789ABCDEFGHJKMNPQRSTVWXYZ",
@@ -33,6 +35,9 @@
     "certificate_wait_s": 60,
     "share_wait_s": 10,
     "guest_max_s": 1500,
+    "certificate_life_s": 7776000,
+    "certificate_renew_after_s": 1296000,
+    "certificate_grace_s": 31536000,
     "hello_retry_s": [5, 10, 20, 40, 60],
     "call_answer_every_s": 10,
     "reconnect_first_s": 2,

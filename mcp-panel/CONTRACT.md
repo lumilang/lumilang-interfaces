@@ -45,6 +45,10 @@ dialed on both. TLS ends at the broker itself: a proxy that ends it would drop t
 - The broker takes the identity from the certificate. The client id only has to match it: one client id space covers both
   listeners, so a freely chosen one could throw another client out. Everything else is refused, wildcard
   subscriptions included. No agent and no person gets a login.
+- Two authorities sign, one for panels and one for the MCP service, and the broker takes a name only from the authority of its kind: the panels'
+  authority can never make the service's certificate, whatever name and serial it writes. The check is of the signature, not of the issuer's name.
+- One IPv4 address or IPv6 /64 holds at most `waiting_panels_per_address` guests at once, and one IPv4 /24 or IPv6 /48 at most
+  `waiting_panels_per_network`, because one customer of a provider may hold a whole /48.
 - A guest of the `pairing` listener may stay `guest_max_s`: the page's idle time and the life of a code shown last. A refused
   CONNECT there means busy, and the panel dials again as after a lost connection.
 - It admits a certificate only while the registry lists its serial as active (SRV-9), and disconnects a revoked one within 60 s.
@@ -261,16 +265,28 @@ first ends the trust. The service takes the end from `status` and never beyond n
   panel key stays until the account connection ends.
 - **Certificate.** The panel renews it over HTTPS at the offer's `renew` address, signed with the panel key (SEC-13, SRV-9), while the
   trust lives: `POST` `{"id":<panel id>,"ts":<time>,"signature":…}`, the signature over `renew`, the panel id, `ts` and an empty
-  line, joined by line feeds. The certificate before is admitted no longer, so the connection ends once and the panel dials again. This does not move the end. A certificate that lapsed meanwhile is replaced by the next pairing.
+  line, joined by line feeds, and `ts` within five minutes of the server's clock. The answer is JSON; the panel takes
+  `credential.leaf_pem`, checks that it is for its own key and name, and stores it before it dials again. It asks from
+  `certificate_renew_after_s` after the certificate's start until `certificate_grace_s` after its end. `revoked`, `not_found` and
+  `past_grace` are final, and only a new code helps; anything else, a lost answer too, is asked again later. The certificate before is
+  admitted no longer, so the connection ends once and the panel dials again. This does not move the end. A certificate that lapsed
+  meanwhile is replaced by the next pairing.
 - **Expiry.** The panel drops the MCP key, the permissions and every agent screen, document and script, disconnects and
   stays off the broker. The panel key and certificate stay. The service signs nothing for the pairing any more.
 - **Unpair on the panel.** As expiry, at once and offline too. The panel then owes the service a
   `release` frame, payload `{}`, no session: sent on its up topic when it can connect, or with the next pairing's `answer`.
   The service verifies it with the bound panel key, releases the row and revokes the certificate. The panel drops key,
   certificate and `release` when the broker refuses the certificate, or after `release_expiry_s`. That key is never used again.
-- **Removal by the service** (website, account, account deletion). The service stops signing for the agent at once, sends
+- **Removal by the service** (website, account). The service stops signing for the agent at once, sends
   `remove`, and revokes the certificate without waiting for an answer. The panel does as at expiry and drops the panel key too.
   A panel that was off never hears it and keeps what it shows until its own end.
+- **A deleted account.** Each of its panels goes as at a removal. The account service has this service forget the account the moment
+  the deletion is confirmed, and deletes its own last row of it only once this service says that nothing is left: no pairing, no MCP
+  key, no try with a code, no AI client.
+- **What the service keeps.** The MCP key goes at the end of the trust, whatever ended it. A pairing past its end stays for
+  `ended_kept_s` after `until`, without a key, to verify a late `release` and to show the person which panel it was; then the service
+  ends the account connection too and deletes the row. The panel's next pairing then ends with `account` once, and it makes a new key.
+  A row that waits for the account service's answer stays until that came.
 
 ## 6. Reasons
 
