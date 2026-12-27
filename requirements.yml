@@ -172,7 +172,9 @@ repositories:
   lumilang-interfaces:
     is: this shared register and the register tools every repository runs
   lumilang-firmware:
-    is: the panel, plugins and probe firmware, the flashing page and the board data
+    is: the panel, plugins and probe firmware
+  lumilang-installer:
+    is: the install and flashing page, its journeys and the release signing
   lumilang-engine:
     is: the LumiLang language and its renderer
   lumilang-tools:
@@ -2299,7 +2301,7 @@ requirements:
     status: done
     kind: constraint
     projects: [server]
-    repositories: [lumilang-firmware, private-server]
+    repositories: [lumilang-installer, private-server]
     depends_on: [SRV-28, SRV-34, SRV-36, SRV-38, HW-153]
     text: requirements/SRV-113.md
 
@@ -3345,7 +3347,7 @@ requirements:
     status: gap
     kind: capability
     projects: [probe]
-    repositories: [display-fleet, lumilang-firmware]
+    repositories: [display-fleet, lumilang-installer]
     depends_on: [WEB-29, SRV-34]
     text: requirements/WEB-33.md
 
