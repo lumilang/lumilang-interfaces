@@ -2077,6 +2077,15 @@ requirements:
     depends_on: [SEC-43, SEC-46]
     text: requirements/SEC-47.md
 
+  - id: SEC-63
+    title: "A panel connected to Home Assistant is paired with the account's AI through it, without a code"
+    status: next
+    kind: capability
+    projects: [panel, server, ha]
+    repositories: [lumilang-firmware, lumilang-ha, private-server]
+    depends_on: [SEC-11, SEC-41, SEC-43, SEC-44, SEC-45]
+    text: requirements/SEC-63.md
+
   - id: SRV-9
     title: A board is registered to one account under the id derived from its own key and a certificate for that key
     status: next
