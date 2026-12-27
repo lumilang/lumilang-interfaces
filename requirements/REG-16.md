@@ -24,4 +24,5 @@ prints it publishes it a second time, in a log nobody thinks of as a page.
 term. No public run had done so. The private names are in a private repository;
 a run without access to it holds only the public part of the rule. Not
 covered: compressed or encoded content (archives, Git LFS objects, base64),
+a dot escaped in another way or twice (octal, `&period;`, `%252e`, `[dot]`),
 pictures, a pull request's title, description and branch name.
