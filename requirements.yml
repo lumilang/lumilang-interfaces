@@ -2310,7 +2310,7 @@ requirements:
     status: gap
     kind: constraint
     projects: [server]
-    repositories: [lumilang-firmware, private-server]
+    repositories: [lumilang-installer, private-server]
     depends_on: [SRV-31]
     text: requirements/SRV-116.md
 
