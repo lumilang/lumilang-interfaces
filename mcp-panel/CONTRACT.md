@@ -124,8 +124,9 @@ when tag, `sig` and the request's own signature verify and all name one key.
 ### What each side then does
 - The panel sends `share` within `share_wait_s` of `begin`. The service answers every try that failed at that same moment,
   whatever was wrong, so the time tells nobody which names are live. A slower panel's code counts as not tried.
-- The panel counts an exchange **before** it sends `share`, and ends the code after `failed_exchanges_per_code_on_panel`
-  without a good offer. The service counts a wrong tag in `share` as a wrong code. Both can tell a wrong code only as a tag that does not verify.
+- The panel counts an exchange **before** it sends `share`. After `failed_exchanges_per_code_on_panel` without a good offer, over
+  every code of the page together, it ends the page and offers no code until somebody asks for one by hand on the panel: a stranger
+  guesses with a chance of 30 in 32^5 (one in 1.1 million) per press of a person, and locks nobody out. The service counts a wrong tag in `share` as a wrong code. Both can tell a wrong code only as a tag that does not verify.
 - On the website the person first says that this is their panel. The service holds the `offer` back until then, for at most
   `certificate_wait_s` less ten seconds; the panel gives an exchange without an offer up after `certificate_wait_s`.
 - A good offer uses up the code and ends the other one. With `ask_on_panel` the panel then shows the label and asks;
@@ -239,7 +240,11 @@ From the panel, all signed with the panel key:
   `unknown_tool`, so a new one starts as not allowed. The other permissions are allowed by hand on the panel, once, until switched off there; no message grants one. A refusal is a signed
   answer, `permission`, that names it; the service tells the agent where on the panel to allow it.
 - A tool that reaches the network or Bluetooth from a script needs that permission too.
-- A `tool` whose `values.json` entry says so works only while an agent screen is shown; otherwise `no_screen`.
+- A `tool` whose `values.json` entry says so works only while an agent screen is shown; otherwise `no_screen`. The panel says the same,
+  to any verb that reads or touches the glass or asks how the panel is, while something of its own or another app is in front.
+- Whatever a permission started ends with it, and all of it with the access: a script or plugin the agent started, the log level it set,
+  its press. `scripts` starts no plugin that is the panel's own, and stops only what the agent started.
+- A `screen` that is cleared, or whose access ends, before it was drawn is answered `failed`; the next one is taken at once.
 - A panel that also has a home server refuses `screen` with `home_server` until it is decided who allows an agent's screen there (SEC-35).
 - An `input` goes to the service only. It calls nothing in the home. A tap a tool injects never reaches a prompt, the MCP app or the mark that leads to it.
 - Signing and checking take a good part of a second on the smallest chips, so the panel does both off the task that
