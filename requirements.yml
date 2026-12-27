@@ -2012,6 +2012,69 @@ requirements:
       revisit: "Whether a changed pinned certificate is refused until the panel is paired again, a panel on HTTPS never falls back, and HTTPS is preselected."
     text: requirements/SEC-40.md
 
+  - id: SEC-41
+    title: "A panel pairs with an account's AI only through a code the panel shows and a hold on its own glass"
+    status: next
+    kind: constraint
+    projects: [panel, server]
+    repositories: [lumilang-firmware, private-server, lumilang-web]
+    depends_on: [SEC-11, SEC-36]
+    text: requirements/SEC-41.md
+
+  - id: SEC-42
+    title: "Pairing codes and the public pairing server are rate limited, and no attacker can use up the limits of others"
+    status: next
+    kind: constraint
+    projects: [server]
+    repositories: [private-server]
+    depends_on: [SEC-41]
+    text: requirements/SEC-42.md
+
+  - id: SEC-43
+    title: "AI access to a panel lasts a fixed time the panel counts, and only a hold on the panel extends it"
+    status: next
+    kind: constraint
+    projects: [panel, server]
+    repositories: [lumilang-firmware, private-server, lumilang-web]
+    depends_on: [SEC-41, SEC-8]
+    text: requirements/SEC-43.md
+
+  - id: SEC-44
+    title: "A paired AI shows screens and reads taps on them, and nothing else on the panel or in the home"
+    status: next
+    kind: constraint
+    projects: [panel, server]
+    repositories: [lumilang-firmware, private-server]
+    depends_on: [SEC-41, SEC-35]
+    text: requirements/SEC-44.md
+
+  - id: SEC-45
+    title: "Paired panels reach the AI service through one public pairing server where every device and account is presumed hostile"
+    status: next
+    kind: constraint
+    projects: [panel, server]
+    repositories: [lumilang-firmware, private-server]
+    depends_on: [SEC-41, SEC-8, SEC-40]
+    text: requirements/SEC-45.md
+
+  - id: SEC-46
+    title: "The panel's own AI pages cannot be drawn over or imitated by an AI screen, and the person's presses on them come first"
+    status: next
+    kind: constraint
+    projects: [panel]
+    repositories: [lumilang-firmware]
+    depends_on: [SEC-41, SEC-44]
+    text: requirements/SEC-46.md
+
+  - id: SEC-47
+    title: "AI on a panel can be switched off on the panel at any time, and only a press on its glass switches it on again"
+    status: next
+    kind: constraint
+    projects: [panel, server, ha]
+    repositories: [lumilang-firmware, private-server, lumilang-web, lumilang-ha]
+    depends_on: [SEC-43, SEC-46]
+    text: requirements/SEC-47.md
+
   - id: SRV-9
     title: A board is registered to one account under the id derived from its own key and a certificate for that key
     status: next
