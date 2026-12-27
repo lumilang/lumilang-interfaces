@@ -8,13 +8,13 @@ A panel without a server of its own needs a public place to pair and to receive 
 
 - pairing and the AI link run on the existing servers behind lumilang.ai, reached over HTTPS and WebSocket with TLS on port 443, and the panel checks that name; no separate server, name or client certificate (test on a guest network)
 - each panel reaches only its own channel; a registered panel that tries another panel's channel, a wildcard, a retained message or a last will gets nothing (test)
-- the panel logs in with its own key over a fresh server nonce, so a recorded login cannot be replayed, also after a restart (test)
+- proposed: the panel logs in with its own key over a fresh server nonce, so a recorded login cannot be replayed, also after a restart (test)
 - frames to the panel are signed by the AI service's key, with a sequence that survives restarts; the panel acts on no other frame (host test with a hostile broker)
-- what the panel sends up is signed by its own key (test)
+- proposed: what the panel sends up is signed by its own key (test)
 - proposed: the panel learns the service key at pairing only if a root key built into the firmware has signed it; the root's private half is kept offline (host test with a key the root did not sign)
 - proposed: what the panel sends up is also encrypted for the service; screens sent down are signed, not encrypted (test)
 - the AI path never touches a home's own broker (test)
-- the server keeps the panel's id, public key, board, name and times; a code only as a hash for 10 minutes; screens and taps are not kept (review of the stored data)
+- proposed: the server keeps the panel's id, public key, board, name and times; a code only as a hash for 10 minutes; screens and taps are not kept (review of the stored data)
 
 ## note
 

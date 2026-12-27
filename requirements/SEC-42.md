@@ -8,12 +8,13 @@ The pairing server is public. Accounts cost nothing, so an attacker can have man
 
 - wrong codes are limited per account, per network address and in total, and a limit reached by one account or address does not lock out another (test with 10,000 guesses from 1,000 accounts)
 - proposed: wrong codes: 5 per account, and 20 per IPv4 address, per IPv6 /64 and per /48 in 10 minutes; 600 a minute in total (test)
-- connections are limited per address, per address block, per panel and in total, with places kept for panels already paired (test)
+- connections are limited per address, per address block, per panel and in total (test)
+- proposed: places are kept for panels already paired (test)
 - proposed: a paired panel still connects in under 2 seconds while one address holds 1,000 connections (test)
 - proposed: per connection: login within 10 seconds, at most 2,048 B a message, 20 messages a second and 64 KB a minute from the panel; a connection over a limit ends itself only (test)
 - proposed: per account at most 5 panels and 10 pairings a day (test)
-- while the limits are reached, the website on the same public entry still answers within 1 second (10 minute test)
-- every answer to a wrong, used or expired code uses the same words and the same delay (test)
+- proposed: while the limits are reached, the website on the same public entry still answers within 1 second (10 minute test)
+- proposed: every answer to a wrong, used or expired code uses the same words and the same delay (test)
 
 ## note
 

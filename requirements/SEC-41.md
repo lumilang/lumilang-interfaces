@@ -13,9 +13,9 @@ A person wants the AI they already use to put screens on their own panel, withou
 - proposed: the server issues the code: 10 digits, one per opening of the pairing page, valid 10 minutes, burned at its first use whether right or wrong; while the page is closed no code exists (test)
 - proposed: the panel and the account each show two check words for the attempt, and the Allow page names the account by display name and the full domain of its e-mail; a second account sending the same code is refused (test)
 - proposed: the pairing page closes after 15 minutes without input (host test)
-- a pairing is committed on both sides only when each has the other's signed confirmation; a restart in between leaves the panel either paired or unpaired, never half (host test with a restart at each step)
+- proposed: a pairing is committed on both sides only when each has the other's signed confirmation; a restart in between leaves the panel either paired or unpaired, never half (host test with a restart at each step)
 - a panel connected to Home Assistant does not pair this way; its pairing page points to connecting the AI in Home Assistant (host test)
 
 ## note
 
-Decided 2026-12-26/27: pairing by a code the panel shows, the same code on the website, a rate limit (SEC-42), only a press on the glass confirms, every device and account presumed hostile. Lines marked "proposed" are recommendations awaiting a decision. Replaces the unmerged certificate-and-CPace draft of 2026-12-26; the `mcp-panel/` contract changes to match before anything is built.
+Decided 2026-12-26/27: pairing by a code the panel shows, the same code on the website, a rate limit (SEC-42), only a press on the glass confirms, every device and account presumed hostile. Lines marked "proposed" are recommendations awaiting a decision. Replaces the unmerged certificate-and-CPace draft of 2026-12-26; the `mcp-panel/` contract changes to match before anything is built. SEC-11's rule against a confirm step covers claiming a panel as its owner; this pairing grants an outside AI access, so it keeps the hold.

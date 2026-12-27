@@ -9,7 +9,7 @@ A paired AI can be misled, and its account can be taken over. It must not reach 
 - a paired AI can show, change and clear its own screens and read taps and values from its own controls; every other request is refused (surface test over every tool)
 - a paired AI reaches no settings, Wi-Fi, network or Bluetooth tool, log, script, other screen or home device, and cannot extend access (test of each)
 - device control by an AI goes only through Home Assistant's own link for an AI, never through this pairing (surface test)
-- what a panel sends up is typed and limited to the controls the AI drew, with names of a fixed character set and length, and is marked to the AI as untrusted data (test: a panel sending invented controls, long names and instructions in values)
+- proposed: what a panel sends up is typed and limited to the controls the AI drew, with names of a fixed character set and length, and is marked to the AI as untrusted data (test: a panel sending invented controls, long names and instructions in values)
 - camera pictures never reach the AI (test)
 - proposed: each further tool is switched on separately on the panel, and only after it is judged against the rule that published images carry no debug capability (review)
 
