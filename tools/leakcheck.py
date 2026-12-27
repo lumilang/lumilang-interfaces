@@ -43,10 +43,13 @@ WORDING = re.compile(r"(?i)\b(revenue|affiliate|payouts?|monetis\w*|monetiz\w*|c
 # A link into the private register's content; cloning the repository to read the patterns is not one.
 LINK = re.compile(r"(?i)private-requirements/(?:blob|tree|raw|commits?|requirements|lessons)/")
 # A host on somebody's tailnet, by name. `example.ts.net`, the bare suffix and `*.ts.net` name none.
-TAILNET_HOST = re.compile(r"(?i)(?<![\w-])(?!(?:[\w-]+\.)*example\.ts\.net)(?:[\w-]+\.)+ts\.net(?![\w-]|\.[a-z])")
-# One escaped character: \u002e, \x2e, %2e, &#46;, &#x2e;, a backslash before it, or a dot in brackets.
-ESCAPE = re.compile(r"\\u00([0-9a-fA-F]{2})|\\x([0-9a-fA-F]{2})|%([0-9a-fA-F]{2})|&#x([0-9a-fA-F]{2});|&#(\d{2,3});|"
-                    r"\\([nrt])|\\(\W)|\[(\.)\]")
+# The bounds keep a long dotted chain from taking a time that grows with its square; a match may start at any label.
+TAILNET_HOST = re.compile(r"(?i)(?<![\w-])(?!(?:[\w-]{1,63}\.){0,7}example\.ts\.net)(?:[\w-]{1,63}\.){1,8}ts\.net(?![\w-]|\.[a-z])")
+# What a text must hold before the slower pattern is worth trying: most of a binary file has neither.
+NEEDS = {TAILNET_HOST: "ts.net", LINK: "private-requirements/"}
+# One escaped character: \u002e, \x2e, %2e, &#46;, &#x2e;, a backslash before it (or several, as in a string's pattern), or a dot in brackets.
+ESCAPE = re.compile(r"\\+u00([0-9a-fA-F]{2})|\\+x([0-9a-fA-F]{2})|%([0-9a-fA-F]{2})|&#x([0-9a-fA-F]{2});|&#(\d{2,3});|"
+                    r"\\+([nrt])|\\+(\W)|\[(\.)\]")
 WORD = re.compile(r"[a-z0-9]+(?:[-'][a-z0-9]+)*")
 
 
@@ -113,8 +116,28 @@ class Private:
         self.marker_rx = re.compile(rf"@req\s+({ids})(?![0-9])")
 
 
+def unescaped(text):
+    """`text` with each escaped printable character as itself; an escaped line break or tab is a space, so lines stay lines."""
+    def one(m):
+        *hexes, decimal, blank, plain, dot = m.groups()
+        code = next((int(x, 16) for x in hexes if x), int(decimal or 0))
+        return " " if blank else plain or dot or (chr(code) if 32 <= code < 127 else m.group(0))
+    return ESCAPE.sub(one, text)
+
+
+def text_views(text):
+    """The ways `text` can be read, line for line. Text of two bytes a character has a NUL in most of them; a binary file has
+    them between its strings."""
+    views = {text} if "\0" not in text else {text.replace("\0", "").replace("\r\n", "\n"), text.replace("\0", " ")}
+    return views | {unescaped(view) for view in views}
+
+
 def scan_register_text(text, private):
     """[(line, kind of rule)] of what one register file's text leaks."""
+    return sorted({hit for view in text_views(text) for hit in scan_register_view(view, private)})
+
+
+def scan_register_view(text, private):
     line, lowered = line_finder(text), text.lower()
     lowered_line = line_finder(lowered)  # a few characters change their length in lower case
 
@@ -132,27 +155,16 @@ def scan_register_text(text, private):
     return out + [(n, "links private-requirements") for n in lines(LINK)]
 
 
-def unescaped(text):
-    """`text` with each escaped printable character as itself; an escaped line break or tab is a space, so lines stay lines."""
-    def one(m):
-        *hexes, decimal, blank, plain, dot = m.groups()
-        code = next((int(x, 16) for x in hexes if x), int(decimal or 0))
-        return " " if blank else plain or dot or (chr(code) if 32 <= code < 127 else m.group(0))
-    return ESCAPE.sub(one, text)
-
-
 def scan_code_text(text, private):
     """[(line, kind of rule)] of any tracked file: an `@req` marker to a private id, a link into the private register,
     a term no file may carry, a tailnet host."""
     rules = [(private.marker_rx, "@req marker to a private id"), (LINK, "links private-requirements"),
              (TAILNET_HOST, "names a tailnet host (*.ts.net); an example uses example.ts.net")]
     rules += [(rx, "names a term no file may carry (leak-terms-code.txt)") for rx in private.code_terms]
-    # Text of two bytes a character has a NUL in most of them; a binary file has them between its strings.
-    views = {text} if "\0" not in text else {text.replace("\0", "").replace("\r\n", "\n"), text.replace("\0", " ")}
     out = set()
-    for view in views | {unescaped(view) for view in views}:
-        line = line_finder(view)
-        out |= {(line(m.start()), kind) for rx, kind in rules for m in rx.finditer(view)}
+    for view in text_views(text):
+        line, low = line_finder(view), view.lower()
+        out |= {(line(m.start()), kind) for rx, kind in rules if NEEDS.get(rx, "") in low for m in rx.finditer(view)}
     return sorted(out)
 
 
@@ -180,7 +192,7 @@ def printable(path, number, private, public):
     """`path` when the base already publishes that name, else its number: a new name can spell a term in ways no
     pattern foresees. One the patterns do find is withheld on the base too."""
     known = path in public and path.isprintable()
-    held = known and any(rx.search(path) for rx in (private.id_rx, *private.terms, *private.code_terms, TAILNET_HOST, WORDING))
+    held = known and (name_leaks(path, private) or name_has([private.id_rx, *private.terms, WORDING], path))
     return path if known and not held else f"file {number}"
 
 
@@ -335,6 +347,9 @@ def cmd_selftest(_args):
             ("a tailnet host with its dots escaped for JSON", prose, "\n" + f"hub.big-cat{net}".replace(".", "\\u002e"), code_at),
             ("a tailnet host with its dots escaped for a pattern", prose, "\n" + f"hub.big-cat{net}".replace(".", "\\."), code_at),
             ("a tailnet host with its dots in brackets", prose, "\n" + f"hub.big-cat{net}".replace(".", "[.]"), code_at),
+            *((f"a tailnet host with its dots as {dot}", prose, "\n" + f"hub.big-cat{net}".replace(".", dot), code_at)
+              for dot in ("\\x2e", "%2e", "&#x2e;", "&#46;", "\\\\.", "\\\\u002e")),
+            ("a term in Latin-1", prose, "\n\u00e4 quay-12\n".encode("latin-1"), code_at),
             ("a term after an escaped line break", prose, '\n"x\\nquay-12"', code_at),
             ("a term in UTF-16", prose, "\nrun_on(quay-12)\n".encode("utf-16"), code_at),
             ("a term in a binary file", prose, b"\n\xff\xfe\x00\x01A\x00quay-12\x00\x89", code_at),
@@ -387,6 +402,7 @@ def cmd_selftest(_args):
         commit("leak")
         judge("a file the base has, whose own name is private", 1, ["file 2:1: ", "main.c:4: "], ["--history", "HEAD..HEAD"])
         judge("no base to know a public name by", 1, ["file 1:4: ", "file 2:1: ", "file 4:5: "])
+        judge("a commit in place of a range is no base", 1, ["leakcheck: file 1:4: "], ["--history", "HEAD"])
         odd = ["my_quay-12_notes.c", "Quay12.md", "zqx_9.txt", "requirements/harbour-7.internal_notes.md", f"hub.big-cat{net}.crt",
                "ferry-timetable.c", "\tquay-12.c", "\n::error::x.c", "requirements/revenue.md", os.fsdecode(b"\xff.c")]
         for name in odd:
@@ -403,6 +419,20 @@ def cmd_selftest(_args):
         judge("a leak a later commit removed, in the history", 1, [prose_at, " main.c:4: ", " file 2:1: "],
               ["--history", "HEAD~4..HEAD"])
         judge("a whole-line term in a file with CRLF, in the history", 1, [" file 1:2: "], ["--history", "HEAD~2..HEAD"])
+        (public / "requirements/PUB-1.md").write_bytes((head + "See ZQX-9.\n").encode("utf-16"))
+        judge("a private id in a UTF-16 register file", 1, ["requirements/PUB-1.md:5: "], ["--history", "HEAD..HEAD"])
+        (public / "requirements/PUB-1.md").write_text(prose)
+        (public / "link").symlink_to("quay-12")
+        names = ["my_quay-12_notes.c", "Quay-12.md", "requirements/zqx-9.md", f"hub.big-cat{net}.crt",
+                 "a-ferry-keeps-its-timetable-away-from-every-passenger-list.c", "the_secret_ferry_schedule_is_known_only_to_the.c"]
+        for name in names:
+            (public / name).write_text("")
+        commit("names alone")
+        judge("private names of empty files and a link's target, on the base", 1, ["leakcheck: 7 leak(s)"], ["--history", "HEAD..HEAD"])
+        judge("the same in the history", 1, ["leakcheck: 14 leak(s)"], ["--history", "HEAD~1..HEAD"])
+        for name in ["link", *names]:
+            (public / name).unlink()
+        commit("gone")
         (public / "quay-12.bin").write_bytes(b"\x00\x01")
         commit("Move\n\nto quay-12")
         judge("a binary file's private name", 1, ["file 1: its name"])
