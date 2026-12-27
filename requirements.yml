@@ -1948,7 +1948,7 @@ requirements:
     text: requirements/SEC-28.md
 
   - id: SEC-29
-    title: Every surface that takes untrusted input is analysed, mitigated or accepted, and enforced, in a public document
+    title: Every surface that takes untrusted input is analysed, mitigated or accepted, and enforced, recorded in private first
     status: done
     kind: constraint
     projects: [panel, plugins, lumilang]
