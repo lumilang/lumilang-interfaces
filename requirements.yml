@@ -181,6 +181,8 @@ repositories:
     is: the Home Assistant integration
   lumilang-android:
     is: the Android app
+  lumilang-web:
+    is: the website lumilang.ai
   private-server:
     is: the fleet API - accounts, sign-in, the authorization server, the relay hub, the store and the setup service
   display-fleet:
@@ -3181,7 +3183,7 @@ requirements:
     status: next
     kind: constraint
     projects: [panel, ha, app]
-    repositories: [lumilang-firmware, lumilang-ha, lumilang-android]
+    repositories: [lumilang-firmware, lumilang-ha, lumilang-android, lumilang-web]
     depends_on: [UI-217]
     text: requirements/UI-220.md
 
