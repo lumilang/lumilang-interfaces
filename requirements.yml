@@ -3176,6 +3176,15 @@ requirements:
     depends_on: [UI-1, UI-11, UI-61]
     text: requirements/UI-217.md
 
+  - id: UI-220
+    title: "A screen shown where its controls do not act says so on that screen, with the reason"
+    status: next
+    kind: constraint
+    projects: [panel, ha, app]
+    repositories: [lumilang-firmware, lumilang-ha, lumilang-android]
+    depends_on: [UI-217]
+    text: requirements/UI-220.md
+
   - id: WEB-8
     title: The LumiLang site is a manual - every example renders live and edits against the real schema
     status: done
