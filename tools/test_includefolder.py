@@ -17,6 +17,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import leakcheck  # noqa: E402
 import register_format  # noqa: E402
 import reqidcheck  # noqa: E402
 import reqtrace  # noqa: E402
@@ -53,6 +54,11 @@ def register(root, root_entries="", include="requirements/entries/"):
 def faults_of(root):
     reqs = reqtrace.load_register(root / "requirements.yml")
     return reqs, "\n".join(reqtrace.FAULTS)
+
+
+def test_leakcheck_reads_the_folder():
+    ok(leakcheck.is_register("requirements/entries/R-9.yml") and leakcheck.is_register("requirements.yml"), "an entry file in a folder is register text to the leak check")
+    ok(not leakcheck.is_register("tools/x.yml"), "and a yml elsewhere is not")
 
 
 def test_loader():
@@ -204,6 +210,7 @@ def test_reqidcheck_reads_other_registers_folders():
 
 
 def main():
+    test_leakcheck_reads_the_folder()
     test_loader()
     test_format()
     test_register_format_covers_the_folder()
