@@ -61,6 +61,43 @@ def test_leakcheck_reads_the_folder():
     ok(not leakcheck.is_register("tools/x.yml"), "and a yml elsewhere is not")
 
 
+def test_case_clashes_and_leakcheck_really_read_the_folder():
+    d = tree()
+    register(d, entry("R-1"))
+    write(d, "requirements/entries/R-2.yml", "requirements:\n\n" + entry("R-2"))
+    write(d, "requirements/entries/r-2.yml", "requirements:\n\n" + entry("R-3"))
+    _, f = faults_of(d)
+    ok("differ only in case" in f, f"two files that differ only in case are a fault: {f}")
+    d = tree()
+    write(d, "requirements.yml", HEAD + "include: [requirements/Entries/, requirements/entries/]\n\nrequirements:\n\n" + entry("R-1"))
+    write(d, "requirements/Entries/R-2.yml", "requirements:\n\n" + entry("R-2"))
+    write(d, "requirements/entries/R-3.yml", "requirements:\n\n" + entry("R-3"))
+    _, f = faults_of(d)
+    ok("differ only in case" in f, f"two folders that differ only in case are a fault: {f}")
+    try:
+        reqidcheck.folders_of("include: [requirements/Entries/, requirements/entries/]\n")
+        ok(False, "reqidcheck must refuse two folders that differ only in case")
+    except reqidcheck.CannotAsk:
+        ok(True, "reqidcheck refuses two folders that differ only in case")
+    # leakcheck: an entry in the folder is read as the private register's own; a bad spelling is refused
+    d = tree()
+    register(d, "")
+    write(d, "requirements/entries/Z-1.yml", "requirements:\n\n" + entry("Z-1", "A ferry keeps its timetable away from every passenger list"))
+    reqtrace.FAULTS.clear()  # leakcheck loads in a fresh process; here the faults of earlier cases are still listed
+    private = leakcheck.Private(d)
+    ok("Z-1" in private.ids and private.titles, f"leakcheck reads the entry in the folder: {private.ids} {private.titles}")
+    for bad in ("./requirements/entries/", "entries/"):
+        d = tree()
+        register(d, "", include=bad)
+        write(d, bad.lstrip("./") + "Z-1.yml", "requirements:\n\n" + entry("Z-1"))
+        reqtrace.FAULTS.clear()
+        try:
+            leakcheck.Private(d)
+            ok(False, f"leakcheck must refuse a register that includes {bad!r}")
+        except leakcheck.Unreadable:
+            ok(True, f"leakcheck refuses a register that includes {bad!r}")
+
+
 def test_loader():
     d = tree()
     register(d, entry("R-1"))
@@ -214,7 +251,11 @@ BAD_SPELLINGS = ["./requirements/entries/", "requirements//entries/", "../outsid
 
 def test_one_plain_spelling():
     import regroot
-    ok(regroot.folder_fault("requirements/entries/") is None and regroot.folder_fault("entries/") is None, "the plain spelling is accepted")
+    ok(regroot.folder_fault("requirements/entries/") is None and regroot.folder_fault("requirements/a/b/") is None, "the plain spelling is accepted")
+    ok(regroot.folder_fault("entries/") and regroot.folder_fault("docs/entries/") and regroot.folder_fault("requirements/"), "a folder lies under requirements/, where leakcheck reads register text")
+    ok(regroot.member_fault("a.yml") is None and regroot.member_fault("a.yml\n") and regroot.member_fault("a\n.yml"), "a name with a line break is not a plain *.yml")
+    ok(regroot.folder_fault("requirements/entries\n/"), "nor is a folder with a line break")
+    ok(regroot.case_clash(["requirements/Entries/", "requirements/entries/"]) and regroot.case_clash(["a.yml", "A.yml"]) and not regroot.case_clash(["a.yml", "b.yml"]), "two names that differ only in case clash")
     for bad in BAD_SPELLINGS:
         ok(regroot.folder_fault(bad), f"{bad!r} is a fault")
     for bad in BAD_SPELLINGS[:-1]:
@@ -311,6 +352,7 @@ def test_git_and_api_failures_are_not_none():
 
 def main():
     test_leakcheck_reads_the_folder()
+    test_case_clashes_and_leakcheck_really_read_the_folder()
     test_loader()
     test_one_plain_spelling()
     test_the_folder_holds_plain_files_only()

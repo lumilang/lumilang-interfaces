@@ -59,8 +59,20 @@ def folder_fault(include):
     """Why `include` is not the plain spelling of a folder inside the repository (relative, `a/b/`, no `./`, `//`, `..`), else None."""
     if not isinstance(include, str) or not include.endswith("/"):
         return f"{include!r}: a folder include ends in /"
-    if not all(_SEGMENT.match(part) for part in include[:-1].split("/")):
+    parts = include[:-1].split("/")
+    if not all(_SEGMENT.fullmatch(part) for part in parts):
         return f"{include!r}: not the plain spelling of a folder inside the repository (relative, a/b/, no ./ or // or .. or spaces)"
+    if parts[0] != "requirements" or len(parts) < 2:
+        return f"{include!r}: a folder lies under requirements/ (requirements/entries/), where the leak check reads register text"
+    return None
+
+
+def case_clash(names):
+    """The first two of `names` that differ only in case (they are one file on a case-insensitive disk), else None."""
+    seen = {}
+    for name in names:
+        if seen.setdefault(name.lower(), name) != name:
+            return f"{seen[name.lower()]} and {name} differ only in case"
     return None
 
 
@@ -68,7 +80,7 @@ def member_fault(name, kind="file"):
     """Why a thing found in a folder is not a register file, else None. `kind`: file, symlink, dir or submodule."""
     if kind != "file":
         return f"{name}: a {'nested folder' if kind == 'dir' else kind}, not a plain *.yml file"
-    if name != FOLDER_NOTE and not MEMBER.match(name):
+    if name != FOLDER_NOTE and not MEMBER.fullmatch(name):
         return f"{name}: not a plain *.yml file (.yaml, .YML and the like are not read)"
     return None
 
@@ -92,6 +104,9 @@ def folder_files(base, include):
             faults.append(f"{include}{problem}")
         elif member.name != FOLDER_NOTE:
             files.append(member)
+    clash = case_clash(member.name for member in files)
+    if clash:
+        faults.append(f"{include}{clash}")
     if not files and not faults:
         faults.append(f"{include}: holds no .yml file")
     return files, faults

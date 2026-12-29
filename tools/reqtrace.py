@@ -482,6 +482,9 @@ def load_register(path=None, _stack=None):
                               f"{t} — the file wins; `reqsplit.py apply` "
                               f"moves the inline one")
             r[s] = v
+    clash = regroot.case_clash(str(c) for c in includes if str(c).endswith("/"))
+    if clash:
+        FAULTS.append(f"include: {clash} (in {rel(path)})")
     for child in includes:
         if str(child).endswith("/"):  # a folder: every *.yml in it, by name, each a register file
             files, problems = regroot.folder_files(path.parent, str(child))

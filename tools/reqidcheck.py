@@ -74,6 +74,8 @@ def folders_of(text):
     for one in folders:
         if regroot.folder_fault(one):  # a spelling GitHub's and git's paths would not match: the ids in it could not be compared
             raise CannotAsk(regroot.folder_fault(one))
+    if regroot.case_clash(folders):
+        raise CannotAsk(regroot.case_clash(folders))
     return folders
 
 
@@ -104,6 +106,8 @@ def register_files(ref, root):
                 raise CannotAsk(f"{ref}: {folder}{problem}")
             if relative != regroot.FOLDER_NOTE:
                 names.append(name)
+        if regroot.case_clash(n[len(folder):] for n in names):
+            raise CannotAsk(f"{ref}: {folder}{regroot.case_clash(n[len(folder):] for n in names)}")
         if not names:
             raise CannotAsk(f"{ref}: {folder} holds no .yml file, or is missing")
         for name in sorted(names):
@@ -209,6 +213,8 @@ def live_text(name, ask=None):
                 raise CannotAsk(f"{name}: {folder}{problem}")
             if item["name"] != regroot.FOLDER_NOTE:
                 members.append(item)
+        if regroot.case_clash(item["name"] for item in members):
+            raise CannotAsk(f"{name}: {folder}{regroot.case_clash(item['name'] for item in members)}")
         if not members:
             raise CannotAsk(f"{name}: {folder} holds no .yml file")
         texts += [ask(f"{address(name)}/contents/{item['path']}", raw=True) for item in members]
