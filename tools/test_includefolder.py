@@ -209,9 +209,112 @@ def test_reqidcheck_reads_other_registers_folders():
         ok(True, "a diff GitHub leaves out of a folder file is 'could not check'")
 
 
+BAD_SPELLINGS = ["./requirements/entries/", "requirements//entries/", "../outside/", "/etc/", "requirements/../x/", "a\\b/", "requirements/entri es/", "/"]
+
+
+def test_one_plain_spelling():
+    import regroot
+    ok(regroot.folder_fault("requirements/entries/") is None and regroot.folder_fault("entries/") is None, "the plain spelling is accepted")
+    for bad in BAD_SPELLINGS:
+        ok(regroot.folder_fault(bad), f"{bad!r} is a fault")
+    for bad in BAD_SPELLINGS[:-1]:
+        try:
+            reqidcheck.folders_of(f"include: [{bad!r}]\nrequirements:\n")
+            ok(False, f"reqidcheck must refuse {bad!r}")
+        except reqidcheck.CannotAsk:
+            ok(True, f"reqidcheck refuses {bad!r} as 'could not check'")
+    d = tree()
+    for bad in ("./requirements/entries/", "requirements//entries/", "../outside/"):
+        register(d, entry("R-1"), include=bad)
+        (d / "requirements/entries").mkdir(parents=True, exist_ok=True)
+        write(d, "requirements/entries/R-2.yml", "requirements:\n\n" + entry("R-2"))
+        _, f = faults_of(d)
+        ok("plain spelling" in f, f"reqtrace refuses {bad!r}: {f}")
+
+
+def test_the_folder_holds_plain_files_only():
+    d = tree()
+    register(d, entry("R-1"))
+    write(d, "requirements/entries/R-2.yml", "requirements:\n\n" + entry("R-2"))
+    write(d, "requirements/entries/R-3.yaml", "requirements:\n\n" + entry("R-3"))
+    write(d, "requirements/entries/R-4.YML", "requirements:\n\n" + entry("R-4"))
+    write(d, "requirements/entries/nested/R-5.yml", "requirements:\n\n" + entry("R-5"))
+    _, f = faults_of(d)
+    ok("R-3.yaml" in f and "R-4.YML" in f and "nested" in f and "not a plain" in f, f"a .yaml, a .YML and a nested folder are faults, not ignored: {f}")
+    d = tree()
+    register(d, entry("R-1"))
+    write(d, "requirements/entries/R-2.yml", "requirements:\n\n" + entry("R-2"))
+    write(d, "outside.yml", "requirements:\n\n" + entry("R-9"))
+    (d / "requirements/entries/R-9.yml").symlink_to(d / "outside.yml")
+    _, f = faults_of(d)
+    ok("R-9.yml" in f and "symlink" in f, f"a symlink in the folder is a fault: {f}")
+    d = tree()
+    (d / "real").mkdir()
+    write(d, "real/R-2.yml", "requirements:\n\n" + entry("R-2"))
+    (d / "requirements").mkdir()
+    (d / "requirements/entries").symlink_to(d / "real")
+    register(d, entry("R-1"))
+    _, f = faults_of(d)
+    ok("symlink" in f, f"a symlinked folder is a fault: {f}")
+
+
+def test_git_and_api_failures_are_not_none():
+    d, run = git_repo()
+    try:
+        reqidcheck.register_files("no-such-ref", d)
+        ok(True, "a ref that does not exist has no register (as before)")
+    except reqidcheck.CannotAsk:
+        ok(True, "or is refused")
+    run("update-ref", "refs/remotes/origin/main", "HEAD")
+    write(d, "requirements/entries/R-3.yaml", "x")
+    (d / "requirements/entries/sub").mkdir()
+    write(d, "requirements/entries/sub/R-6.yml", "x")
+    run("add", "-A")
+    run("commit", "-qm", "odd files")
+    try:
+        reqidcheck.register_files("HEAD", d)
+        ok(False, "odd files in a folder at a ref must be refused")
+    except reqidcheck.CannotAsk as error:
+        ok("not a plain" in str(error), f"{error}")
+    link = d / "requirements/entries/link.yml"
+    run("rm", "-rq", "requirements/entries/sub", "requirements/entries/R-3.yaml")
+    link.symlink_to(d / "requirements.yml")
+    run("add", "-A")
+    run("commit", "-qm", "link")
+    try:
+        reqidcheck.register_files("HEAD", d)
+        ok(False, "a symlink in a folder at a ref must be refused")
+    except reqidcheck.CannotAsk as error:
+        ok("symlink" in str(error), f"{error}")
+
+    root_text = "include: [requirements/entries/]\nrequirements:\n\n" + entry("E-1")
+
+    def listing(items):
+        def ask(path, raw=False):
+            if path.endswith("contents/requirements.yml"):
+                return root_text
+            if path.endswith("contents/requirements/entries"):
+                return items
+            return "requirements:\n"
+        return ask
+    many = [{"name": f"E-{n}.yml", "path": f"requirements/entries/E-{n}.yml", "type": "file"} for n in range(1000)]
+    for what, items in (("1,000 files is where the listing is cut off", many),
+                        ("a .yaml", [{"name": "E-1.yaml", "path": "requirements/entries/E-1.yaml", "type": "file"}]),
+                        ("a nested folder", [{"name": "sub", "path": "requirements/entries/sub", "type": "dir"}]),
+                        ("a symlink", [{"name": "E-1.yml", "path": "requirements/entries/E-1.yml", "type": "symlink"}])):
+        try:
+            reqidcheck.live_text("lumilang-engine", listing(items))
+            ok(False, f"{what} must be 'could not check'")
+        except reqidcheck.CannotAsk:
+            ok(True, f"{what}: could not check")
+
+
 def main():
     test_leakcheck_reads_the_folder()
     test_loader()
+    test_one_plain_spelling()
+    test_the_folder_holds_plain_files_only()
+    test_git_and_api_failures_are_not_none()
     test_format()
     test_register_format_covers_the_folder()
     test_reqidcheck_reads_the_folder()

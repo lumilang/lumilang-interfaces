@@ -484,12 +484,9 @@ def load_register(path=None, _stack=None):
             r[s] = v
     for child in includes:
         if str(child).endswith("/"):  # a folder: every *.yml in it, by name, each a register file
-            folder = path.parent / child
-            files = sorted(folder.glob("*.yml")) if folder.is_dir() else []
-            if not folder.is_dir():
-                FAULTS.append(f"{rel(folder)}/: no such folder (named by include: in {rel(path)})")
-            elif not files:
-                FAULTS.append(f"{rel(folder)}/: holds no .yml file (named by include: in {rel(path)})")
+            files, problems = regroot.folder_files(path.parent, str(child))
+            for problem in problems:
+                FAULTS.append(f"{problem} (include: in {rel(path)})")
             for member in files:
                 FOLDER_FILES.append(member)
                 reqs += load_register(member, _stack + [key])

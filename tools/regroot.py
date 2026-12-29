@@ -7,6 +7,7 @@ choice. The repository's `reqtrace.yml` names it and the directories its markers
 """
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -45,3 +46,52 @@ def foreign_ids():
         return {}
     table = json.loads(IDS_FILE.read_text()).get("registers", {})
     return {name: set(ids) for name, ids in table.items() if name != REPOSITORY}
+
+
+# An `include:` ending in `/` names a folder of register files. One spelling is accepted, so that reqtrace, register_format,
+# reqidcheck (which compares it with the paths git and GitHub print) and leakcheck all mean the same files.
+_SEGMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+MEMBER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\.yml$")
+FOLDER_NOTE = "README.md"  # the one other file a folder may hold
+
+
+def folder_fault(include):
+    """Why `include` is not the plain spelling of a folder inside the repository (relative, `a/b/`, no `./`, `//`, `..`), else None."""
+    if not isinstance(include, str) or not include.endswith("/"):
+        return f"{include!r}: a folder include ends in /"
+    if not all(_SEGMENT.match(part) for part in include[:-1].split("/")):
+        return f"{include!r}: not the plain spelling of a folder inside the repository (relative, a/b/, no ./ or // or .. or spaces)"
+    return None
+
+
+def member_fault(name, kind="file"):
+    """Why a thing found in a folder is not a register file, else None. `kind`: file, symlink, dir or submodule."""
+    if kind != "file":
+        return f"{name}: a {'nested folder' if kind == 'dir' else kind}, not a plain *.yml file"
+    if name != FOLDER_NOTE and not MEMBER.match(name):
+        return f"{name}: not a plain *.yml file (.yaml, .YML and the like are not read)"
+    return None
+
+
+def folder_files(base, include):
+    """([register files], [faults]) of the folder `include` names under `base` on disk: refused when its spelling is not plain,
+    when it or a file in it is a symlink, or when something in it is not a plain *.yml file (README.md aside)."""
+    fault = folder_fault(include)
+    if fault:
+        return [], [fault]
+    folder = Path(base) / include
+    if not folder.is_dir():
+        return [], [f"{include}: no such folder"]
+    if Path(os.path.realpath(folder)) != Path(os.path.realpath(base)) / include.rstrip("/"):
+        return [], [f"{include}: the folder, or a folder above it, is a symlink"]
+    files, faults = [], []
+    for member in sorted(folder.iterdir()):
+        kind = "symlink" if member.is_symlink() else "dir" if member.is_dir() else "file"
+        problem = member_fault(member.name, kind)
+        if problem:
+            faults.append(f"{include}{problem}")
+        elif member.name != FOLDER_NOTE:
+            files.append(member)
+    if not files and not faults:
+        faults.append(f"{include}: holds no .yml file")
+    return files, faults

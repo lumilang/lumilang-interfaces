@@ -196,8 +196,14 @@ def main():
     if args.file is None and args.command in ("check", "write"):
         # the root register and every file of a folder it `include:`s, each held to the one shape
         root = ROOT / "requirements.yml"
-        folders = [one for one in (yaml.safe_load(root.read_text()).get("include") or []) if str(one).endswith("/")]
-        files = [root] + [member for folder in folders for member in sorted((ROOT / folder).glob("*.yml"))]
+        files = [root]
+        for one in [one for one in (yaml.safe_load(root.read_text()).get("include") or []) if str(one).endswith("/")]:
+            members, problems = regroot.folder_files(ROOT, str(one))
+            for problem in problems:
+                print(f"requirements.yml: include: {problem}")
+            if problems:
+                return 1
+            files += members
         return max(run_one(args.command, member) for member in files)
     return run_one(args.command, Path(args.file or ROOT / "requirements.yml"))
 

@@ -70,7 +70,11 @@ def folders_of(text):
         include = (yaml.safe_load(text) or {}).get("include") or []
     except yaml.YAMLError:
         return []
-    return [one for one in ([include] if isinstance(include, str) else include) if str(one).endswith("/")]
+    folders = [one for one in ([include] if isinstance(include, str) else include) if str(one).endswith("/")]
+    for one in folders:
+        if regroot.folder_fault(one):  # a spelling GitHub's and git's paths would not match: the ids in it could not be compared
+            raise CannotAsk(regroot.folder_fault(one))
+    return folders
 
 
 def show(ref, path, root):
@@ -79,14 +83,34 @@ def show(ref, path, root):
 
 
 def register_files(ref, root):
-    """[(path, text)] of the register at `ref`: requirements.yml, then each file of each folder it includes; [] when it has none."""
+    """[(path, text)] of the register at `ref`: requirements.yml, then each file of each folder it includes; [] when it has none.
+    A folder with a symlink, a nested folder or a file that is not a plain *.yml in it, or none at all, is refused (CannotAsk)."""
     text = show(ref, "requirements.yml", root)
     if text is None:
         return []
     out = [("requirements.yml", text)]
     for folder in folders_of(text):
-        listed = subprocess.run(["git", "-C", str(root), "ls-tree", "-r", "--name-only", ref, "--", folder], capture_output=True, text=True)
-        out += [(name, show(ref, name, root)) for name in sorted(listed.stdout.split("\n")) if name.endswith(".yml")]
+        listed = subprocess.run(["git", "-C", str(root), "ls-tree", "-r", "-z", ref, "--", folder], capture_output=True, text=True)
+        if listed.returncode:
+            raise CannotAsk(f"git ls-tree {ref} -- {folder}: {listed.stderr.strip()}")
+        names = []
+        for record in filter(None, listed.stdout.split("\0")):
+            mode, _, rest = record.partition(" ")
+            kind = {"120000": "symlink", "160000": "submodule"}.get(mode, "file")
+            name = rest.partition("\t")[2]
+            relative = name[len(folder):]
+            problem = regroot.member_fault(relative, "dir" if "/" in relative else kind)
+            if problem:
+                raise CannotAsk(f"{ref}: {folder}{problem}")
+            if relative != regroot.FOLDER_NOTE:
+                names.append(name)
+        if not names:
+            raise CannotAsk(f"{ref}: {folder} holds no .yml file, or is missing")
+        for name in sorted(names):
+            member = show(ref, name, root)
+            if member is None:
+                raise CannotAsk(f"git show {ref}:{name} failed")
+            out.append((name, member))
     return out
 
 
@@ -176,7 +200,18 @@ def live_text(name, ask=None):
     texts = [root]
     for folder in folders_of(root):
         listing = ask(f"{address(name)}/contents/{folder.rstrip('/')}")
-        texts += [ask(f"{address(name)}/contents/{item['path']}", raw=True) for item in listing if item["name"].endswith(".yml")]
+        if not isinstance(listing, list) or len(listing) >= 1000:  # GitHub cuts a directory listing at 1,000 files
+            raise CannotAsk(f"{name}: {folder} is not a folder GitHub lists whole (1,000 files is its limit)")
+        members = []
+        for item in listing:
+            problem = regroot.member_fault(item["name"], item.get("type", "file"))
+            if problem:
+                raise CannotAsk(f"{name}: {folder}{problem}")
+            if item["name"] != regroot.FOLDER_NOTE:
+                members.append(item)
+        if not members:
+            raise CannotAsk(f"{name}: {folder} holds no .yml file")
+        texts += [ask(f"{address(name)}/contents/{item['path']}", raw=True) for item in members]
     return "\n".join(texts), folders_of(root)
 
 
