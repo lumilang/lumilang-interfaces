@@ -37,6 +37,7 @@ import urllib.request
 from pathlib import Path
 
 import regroot
+import yaml
 
 ORG = "lumilang"
 REGISTERS = ("lumilang-interfaces", "lumilang-firmware", "lumilang-engine", "lumilang-tools", "lumilang-ha",
@@ -56,18 +57,49 @@ class CannotAsk(Exception):
     pass
 
 
-def git(*args):
-    answer = subprocess.run(["git", "-C", str(regroot.ROOT), *args], capture_output=True, text=True)
+def git(*args, root=None):
+    answer = subprocess.run(["git", "-C", str(root or regroot.ROOT), *args], capture_output=True, text=True)
     if answer.returncode:
         raise CannotAsk(f"git {' '.join(args)}: {answer.stderr.strip()}")
     return answer.stdout
 
 
-def added_here():
-    """Ids this branch adds to its own requirements.yml, against the merge base with its landing branch."""
+def folders_of(text):
+    """The folders a register file `include:`s (an include ending in `/`): every `*.yml` in one is a register file, an entry each."""
+    try:
+        include = (yaml.safe_load(text) or {}).get("include") or []
+    except yaml.YAMLError:
+        return []
+    return [one for one in ([include] if isinstance(include, str) else include) if str(one).endswith("/")]
+
+
+def show(ref, path, root):
+    answer = subprocess.run(["git", "-C", str(root), "show", f"{ref}:{path}"], capture_output=True, text=True)
+    return answer.stdout if answer.returncode == 0 else None
+
+
+def register_files(ref, root):
+    """[(path, text)] of the register at `ref`: requirements.yml, then each file of each folder it includes; [] when it has none."""
+    text = show(ref, "requirements.yml", root)
+    if text is None:
+        return []
+    out = [("requirements.yml", text)]
+    for folder in folders_of(text):
+        listed = subprocess.run(["git", "-C", str(root), "ls-tree", "-r", "--name-only", ref, "--", folder], capture_output=True, text=True)
+        out += [(name, show(ref, name, root)) for name in sorted(listed.stdout.split("\n")) if name.endswith(".yml")]
+    return out
+
+
+def register_text(ref, root=regroot.ROOT):
+    return "\n".join(text for _, text in register_files(ref, root))
+
+
+def added_here(root=regroot.ROOT):
+    """Ids this branch adds to its own register (requirements.yml and the files of a folder it includes), against the merge base with its landing branch."""
     base = "origin/" + (os.environ.get("GITHUB_BASE_REF") or "main")
-    merge_base = git("merge-base", base, "HEAD").strip()
-    return set(ADDED.findall(git("diff", f"{merge_base}...HEAD", "--", "requirements.yml")))
+    merge_base = git("merge-base", base, "HEAD", root=root).strip()
+    folders = set(folders_of(show("HEAD", "requirements.yml", root) or "")) | set(folders_of(show(merge_base, "requirements.yml", root) or ""))
+    return set(ADDED.findall(git("diff", f"{merge_base}...HEAD", "--", "requirements.yml", *sorted(folders), root=root)))
 
 
 def token():
@@ -136,16 +168,31 @@ def every_page(ask, path):
         page += 1
 
 
-def live_ids(skip, registers=REGISTERS):
-    """{register: ids on its default branch}, each of `registers` but `skip`."""
-    return {name: set(ANY.findall(api(f"{address(name)}/contents/requirements.yml", raw=True)))
-            for name in registers if name != skip}
+def live_text(name, ask=None):
+    """A register's requirements.yml on its default branch with the files of each folder it includes; a folder that cannot be
+    listed or read is refused (CannotAsk), never taken for empty."""
+    ask = ask or api
+    root = ask(f"{address(name)}/contents/requirements.yml", raw=True)
+    texts = [root]
+    for folder in folders_of(root):
+        listing = ask(f"{address(name)}/contents/{folder.rstrip('/')}")
+        texts += [ask(f"{address(name)}/contents/{item['path']}", raw=True) for item in listing if item["name"].endswith(".yml")]
+    return "\n".join(texts), folders_of(root)
+
+
+def live_ids(skip, registers=REGISTERS, ask=None):
+    """{register: ids on its default branch, folders included}, each of `registers` but `skip`."""
+    return {name: set(ANY.findall(live_text(name, ask)[0])) for name in registers if name != skip}
+
+
+def live_folders(registers=REGISTERS, ask=None):
+    """{register: the folders its requirements.yml includes}, for the open pull requests' files."""
+    return {name: live_text(name, ask)[1] for name in registers}
 
 
 def entries(ref, root):
-    """{id: title} of `ref`'s requirements.yml."""
-    shown = subprocess.run(["git", "-C", str(root), "show", f"{ref}:requirements.yml"], capture_output=True, text=True)
-    return dict(ENTRY.findall(shown.stdout)) if shown.returncode == 0 else {}
+    """{id: title} of `ref`'s register, folders included."""
+    return dict(ENTRY.findall(register_text(ref, root)))
 
 
 def carried_ids(head, root):
@@ -157,7 +204,7 @@ def carried_ids(head, root):
             if here.get(rid) == title == theirs.get(rid)}
 
 
-def open_pull_ids(skip_branch, ask=None, root=regroot.ROOT, repository=regroot.REPOSITORY, registers=REGISTERS):
+def open_pull_ids(skip_branch, ask=None, root=regroot.ROOT, repository=regroot.REPOSITORY, registers=REGISTERS, folders=None):
     """{"repo#N": ids its requirements.yml adds} for every open pull request but this branch's own, less what this branch carries of it."""
     ask, out = ask or api, {}
     for name in registers:
@@ -165,11 +212,13 @@ def open_pull_ids(skip_branch, ask=None, root=regroot.ROOT, repository=regroot.R
             if name == repository and pull["head"]["ref"] == skip_branch:
                 continue
             for changed in every_page(ask, f"{address(name)}/pulls/{pull['number']}/files?"):
-                if changed["filename"] == "requirements.yml":
+                if changed["filename"] == "requirements.yml" or changed["filename"].startswith(tuple((folders or {}).get(name, ()))):
                     if "patch" not in changed and changed.get("changes"):
-                        raise CannotAsk(f"GitHub shows no diff of requirements.yml in {name}#{pull['number']}")
+                        raise CannotAsk(f"GitHub shows no diff of {changed['filename']} in {name}#{pull['number']}")
                     ids = set(ADDED.findall(changed.get("patch") or ""))
-                    out[f"{name}#{pull['number']}"] = ids - carried_ids(pull["head"]["sha"], root) if ids and name == repository else ids
+                    key = f"{name}#{pull['number']}"
+                    ids = ids - carried_ids(pull["head"]["sha"], root) if ids and name == repository else ids
+                    out[key] = out.get(key, set()) | ids
     return out
 
 
@@ -203,10 +252,9 @@ def allocated(table):
     return set().union(*map(set, table.get("registers", {}).values()))
 
 
-def register_ids(ref):
-    """Ids in `ref`'s requirements.yml; none when it has none (a register new on this branch)."""
-    shown = subprocess.run(["git", "-C", str(regroot.ROOT), "show", f"{ref}:requirements.yml"], capture_output=True, text=True)
-    return set(ANY.findall(shown.stdout)) if shown.returncode == 0 else set()
+def register_ids(ref, root=regroot.ROOT):
+    """Ids in `ref`'s register, folders included; none when it has none (a register new on this branch)."""
+    return set(ANY.findall(register_text(ref, root)))
 
 
 def new_ids(added, table, on_main):
@@ -232,7 +280,7 @@ def cmd_check(args):
         raise CannotAsk(f"{', '.join(unfloored(mine, table.get('floor', {})))}: ids.json has no floor for this prefix, and a register that "
                         "is not public could hold it")
     elsewhere = live_ids(regroot.REPOSITORY, readable)
-    elsewhere.update(open_pull_ids(branch, registers=readable))
+    elsewhere.update(open_pull_ids(branch, registers=readable, folders=live_folders(readable)))
     found = faults(mine, own_main, table.get("floor", {}), elsewhere)
     for line in found:
         print(f"reqidcheck: {line}")

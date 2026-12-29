@@ -211,7 +211,8 @@ PROSE_EXEMPT_DOCS = ("CLAUDE.md", "FIELDS.md")
 # one loader call in main() feeds every command the same way it always has.
 FAULTS = []
 ORIGIN = {}          # id -> (relative path, line)
-LOADED = []          # every register file read, root first, as Paths
+LOADED = []
+FOLDER_FILES = []  # the register files an `include:` folder brought in; held to the root's shape          # every register file read, root first, as Paths
 
 
 def rel(p):
@@ -425,6 +426,7 @@ def load_register(path=None, _stack=None):
         FAULTS.clear()
         ORIGIN.clear()
         LOADED.clear()
+        FOLDER_FILES.clear()
         _stack = []
     key = path.resolve()
     if key in _stack:
@@ -436,7 +438,13 @@ def load_register(path=None, _stack=None):
         return []
     LOADED.append(path)
     reqs, includes, origins = parse_entries(path.read_text())
+    for r in [r for r in reqs if not r.get("id")]:
+        FAULTS.append(f"{rel(path)}: an entry without an id ({r.get('title', 'no title')})")
+        reqs.remove(r)
     for r in reqs:
+        first = ORIGIN.get(r["id"])
+        if first and first[0] != rel(path):
+            FAULTS.append(f"{r['id']:<8} also defined in {first[0]} and {rel(path)}")
         ORIGIN.setdefault(r["id"], (rel(path), origins[r["id"]]))
         fault = accepts_shape(r.get("accepts"))
         if fault:
@@ -475,7 +483,18 @@ def load_register(path=None, _stack=None):
                               f"moves the inline one")
             r[s] = v
     for child in includes:
-        reqs += load_register(path.parent / child, _stack + [key])
+        if str(child).endswith("/"):  # a folder: every *.yml in it, by name, each a register file
+            folder = path.parent / child
+            files = sorted(folder.glob("*.yml")) if folder.is_dir() else []
+            if not folder.is_dir():
+                FAULTS.append(f"{rel(folder)}/: no such folder (named by include: in {rel(path)})")
+            elif not files:
+                FAULTS.append(f"{rel(folder)}/: holds no .yml file (named by include: in {rel(path)})")
+            for member in files:
+                FOLDER_FILES.append(member)
+                reqs += load_register(member, _stack + [key])
+        else:
+            reqs += load_register(path.parent / child, _stack + [key])
     return reqs
 
 
@@ -906,13 +925,17 @@ def dangling_references(reqs, ids):
 
 
 def shape_faults():
-    """The root register file, if it is not the shape `register_format.py write` makes."""
-    path = LOADED[0]
-    try:
-        tidy = register_format.normalise(path.read_text())
-    except register_format.FormatError as error:
-        return [f"{rel(path)}: {error}"]
-    return [f"{rel(path)}: run python3 tools/register_format.py write"] if tidy != path.read_text() else []
+    """The root register file and every file of an included folder, if one is not the shape `register_format.py write` makes."""
+    out = []
+    for path in [LOADED[0], *FOLDER_FILES]:
+        try:
+            tidy = register_format.normalise(path.read_text())
+        except register_format.FormatError as error:
+            out.append(f"{rel(path)}: {error}")
+            continue
+        if tidy != path.read_text():
+            out.append(f"{rel(path)}: not normalised: run python3 tools/register_format.py write")
+    return out
 
 
 def cmd_check(reqs, hits, _):

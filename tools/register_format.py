@@ -191,12 +191,21 @@ def canonical_dump(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=("check", "write", "dump", "resolve"))
-    parser.add_argument("file", nargs="?", default=str(ROOT / "requirements.yml"))
+    parser.add_argument("file", nargs="?", default=None)
     args = parser.parse_args()
-    path = Path(args.file)
-    if args.command == "resolve":
+    if args.file is None and args.command in ("check", "write"):
+        # the root register and every file of a folder it `include:`s, each held to the one shape
+        root = ROOT / "requirements.yml"
+        folders = [one for one in (yaml.safe_load(root.read_text()).get("include") or []) if str(one).endswith("/")]
+        files = [root] + [member for folder in folders for member in sorted((ROOT / folder).glob("*.yml"))]
+        return max(run_one(args.command, member) for member in files)
+    return run_one(args.command, Path(args.file or ROOT / "requirements.yml"))
+
+
+def run_one(command, path):
+    if command == "resolve":
         return resolve(path)
-    if args.command == "dump":
+    if command == "dump":
         print(canonical_dump(path))
         return 0
     text = path.read_text()
@@ -205,7 +214,7 @@ def main():
     except FormatError as error:
         print(f"{path.name}: {error}")
         return 1
-    if args.command == "write":
+    if command == "write":
         if new != text:
             path.write_text(new)
         return 0
