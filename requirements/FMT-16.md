@@ -18,7 +18,7 @@ capped by a literal or by the device. A checker can then decide a document witho
 - all writes of one action read the state from before the action, so a host test's `{"a": "{b}", "b": "{a}"}` swaps `a` and `b`, in the panel engine and in the browser renderer alike
 - an `emit` beside a `set` reports, once every key is written, each number the set wrote, `from` its key: a PIN key setting `n` and `pin` reports 1907, whichever key it lists first (`lumilang/test_set_snapshot.py`)
 - one action writes at most 16 keys (LUMILANG_SET_KEYS); a key past them is dropped and logged, never written after the others
-- every iteration count is a literal or a literal cap: `repeat.count` is a literal integer 0-16, `each.limit` at most `each_max`, components non-recursive and at most 8 deep, a held `repeat` at most 50 steps at the device's rate; a schema test fails if any of them accepts a binding
+- every iteration count is a literal or a literal cap: `repeat.count` is a literal integer 0-16, an `each` the items of its state array (bounded by the state's 32 KiB), capped further by `each.limit` or `each_max` where stated, components non-recursive and at most 8 deep, a held `repeat` at most 50 steps at the device's rate; a schema test fails if any of them accepts a binding
 - the panel engine, fed a document whose watched `on.change` carries `set`, `emit` and `nav` (bypassing lumilangcheck), with state pushed and time let pass, writes no key and sends no event (`lumilang/fuzz/regress/FMT16-watched-change-writes-nothing.seq`, the seq target's no-gesture rule)
 - a document's `script` is exempt and is bounded by PLG-102
 
