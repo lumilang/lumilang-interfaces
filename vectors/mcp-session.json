@@ -94,7 +94,7 @@
       ["<", "heard", "B"],
       ["end", "q", "no_answer"],
       ["deliver", "a"],
-      ["<", "call"]
+      ["<", "call", {"held": "c"}]
     ]},
     {"shows": "a session that waits too long is over, and the panel is called", "req": "SEC-45", "side": "service", "steps": [
       [">", "hello", "0"],
