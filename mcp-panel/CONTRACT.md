@@ -2,7 +2,7 @@
 
 An AI agent signs in to the MCP service with a person's account and asks it to show a screen on that
 person's panel. The panel has no home server; it reaches the service through the panel entry at `lumilang.ai`, which neither of
-them trusts. This file is what both sides build against. Version 2; status: draft, nothing speaks it yet. Version 1 had a broker of its own with
+them trusts. This file is what both sides build against. Version 3; status: draft for review, nothing speaks it yet. Version 2 signed every message with P-256 keys and left what goes to the panel readable at the entry; version 1 had a broker of its own with
 client certificates and requests beyond screens; SEC-44 and SEC-45 decided against both, and no released panel spoke it.
 
 - `values.json` holds every number, message kind and reason. Entries under `proposed` may still change, so
@@ -18,17 +18,17 @@ client certificates and requests beyond screens; SEC-44 and SEC-45 decided again
 |---|---|
 | panel key | an ECDSA P-256 key the panel makes for this connection and never sends. It is not the key a panel's home server knows it by, so pairing, Unpair and a new panel key change nothing there |
 | panel id | the first 16 bytes of SHA-256 over the panel key's DER SubjectPublicKeyInfo, lowercase hex |
-| MCP key | an ECDSA P-256 key the service makes for one pairing and uses for no other |
+| link key | an X25519 key the panel makes for one pairing and uses for section 3 alone |
+| MCP key | an X25519 key the service makes for one pairing and uses for section 3 alone |
 | pairing id | 32 hex, derived by both sides from the exchange, never sent in the clear |
 | account connection | the registry row and the panel's login; it lasts until released, removed or revoked |
 | hold | a finger, knob or button of the panel kept down for `hold_ms`; nothing sent to the panel counts as one (SEC-41, SEC-63) |
-| trust | the panel acting on what the MCP key signs; it ends at a time the panel holds |
+| trust | the panel acting on what comes in a session with the MCP key; it ends at a time the panel holds |
 
-Bytes in JSON are lowercase hex, except keys, signatures and passwords, which are base64url without padding. A public key is its 65-byte uncompressed point, a signature raw `r || s` over SHA-256. JSON is UTF-8 with no
+Bytes in JSON are lowercase hex, except keys, signatures and passwords, which are base64url without padding. A public P-256 key is its 65-byte uncompressed point, an X25519 key its 32 bytes (RFC 7748), a signature raw `r || s` over SHA-256. JSON is UTF-8 with no
 duplicate names; a reader ignores names it does not know. Times are whole seconds since 1970.
 
-Only library functions are used: X25519, SHA-256, SHA-512, HMAC-SHA256, ECDSA and ECDH on P-256, HKDF-SHA256 and
-AES-256-GCM. The one part no library has, CPace's map from a code to a curve point, is the one SEC-36 already uses.
+Only library functions are used: X25519, SHA-256, SHA-512, HMAC-SHA256, ECDSA on P-256 and AES-256-GCM. The connection's exchange is a published one, Noise's KK (section 3). The one part no library has, CPace's map from a code to a curve point, is the one SEC-36 already uses.
 
 ## 1. The panel entry
 
@@ -46,7 +46,7 @@ Nobody else gets a login: no agent and no person. How the MCP service reaches th
 - Any other topic, a wildcard, a retained message or a last will ends the connection. Neither side acts on a retained message.
 - The entry keeps a password only as its SHA-256 and compares in constant time. A connection with a panel's right password replaces that panel's
   older one; one with a wrong password touches nothing.
-- The entry holds no signing key and never sees a code. What it passes on, the other side judges by its signature (section 3).
+- The entry holds no signing key and never sees a code. What it passes on, the other side judges by its session keys (section 3).
 - Its limits are SEC-42's: `login_wait_s` to log in, `message_up_max` bytes, `messages_per_second` and `bytes_per_minute` from a panel, and
   connections per address, per block, per panel and in total. A connection over a limit ends itself only. Places are kept for paired panels:
   guests have `connections_guest_max` of them, and connections that have not logged in yet, a paired panel's own among them, `connections_unknown_max`.
@@ -86,10 +86,10 @@ then runs, or reads `code_wrong` when the wait of a normal answer is over, so it
 
 | # | From | Message |
 |---|---|---|
-| 1 | panel | `{"v":2,"t":"open","n":<32 hex>,"board":<text>,"fw":<text>}` a window is wanted; `n` is fresh for each; both texts hold 1 to 64 printable characters, `unknown` where the panel has no name for its board |
+| 1 | panel | `{"v":3,"t":"open","n":<32 hex>,"board":<text>,"fw":<text>}` a window is wanted; `n` is fresh for each; both texts hold 1 to 64 printable characters, `unknown` where the panel has no name for its board |
 | 2 | service | `{"t":"window","n":…,"name":"4821"}` or `{"t":"end","n":…,"why":"busy"}` |
 | 3 | service | `{"t":"begin","n":…,"s":<service nonce, 32 hex>,"y":<share, 64 hex>,"service":<host name>,"account":<16 hex>}` once a code for this window arrived |
-| 4 | panel | `{"t":"share","n":…,"s":…,"y":<share, 64 hex>,"pk":<panel key>,"sig":<signature>,"tag":<64 hex>}` |
+| 4 | panel | `{"t":"share","n":…,"s":…,"y":<share, 64 hex>,"pk":<panel key>,"link":<link key>,"sig":<signature>,"tag":<64 hex>}` |
 | 5 | service | `{"t":"offer","n":…,"s":…,"offer":<sealed>}`, or `end` with `code` |
 | 6 | panel | `{"t":"answer","n":…,"s":…,"a":"allow","until":<time>,"tag":<64 hex>}`, or `a` `refuse` or `timeout` with `until` 0; `released` and `release` too when it leaves another account. The tag covers both |
 | 7 | service | `{"t":"bound","n":…,"s":…,"tag":<64 hex>}`, or `end` with `account`, `limit` or `fault`; the panel leaves and logs in as itself |
@@ -103,7 +103,7 @@ It is SEC-36's CPace-X25519-SHA512 with the same framing and labels, so its code
 - password: the ten digits as read;
 - the panel's text: its nonce for the window, the 32 hex as sent in `open`. The service sends its share before it can know
   which key the panel will use, so the panel id cannot stand here; the share's tag and `sig` bind the key;
-- the server's text: `mcp2.<service>.<window>.<account>`, at most 127 bytes; no home server's id begins like this;
+- the server's text: `mcp3.<service>.<window>.<account>`, at most 127 bytes; no home server's id begins like this;
 - session: the panel's nonce, then the service's. The service is the first party.
 
 Both sides then hold one 64-byte `secret`, or two that differ. A share of low order ends the exchange. A tag named L
@@ -111,26 +111,26 @@ over a text is `HMAC-SHA256(HMAC-SHA256(secret, L), text)`, compared in constant
 
 | Message | Label | Text |
 |---|---|---|
-| `share` | `mcp-share` | `pk` `.` `sig` |
+| `share` | `mcp-share` | `pk` `.` `link` `.` `sig` |
 | `offer` | `server-tag` | the sealed bytes, as in SEC-36: `<tag>.<sealed, hex>` with the key `login` |
 | `answer` | `mcp-answer` | `a` `.` `until` `.` `released` `.` SHA-256 of `release` in hex, with `-` for each of the last two when it is not there |
 | `bound` | `mcp-bound` | `ok` |
 
-`sig` is the panel key over `lumilang-mcp-bind-2`, the panel's nonce, the service's nonce and the public key, joined by
-line feeds. It is the fresh proof of the key that SEC-11 asks for before a key joins an account.
+`sig` is the panel key over `lumilang-mcp-bind-3`, the panel's nonce, the service's nonce, the public key and the link key, joined by
+line feeds. So nobody ties a link key of their own to a panel key that is registered already; the registry is given the link key for this check and does not keep it. It is the fresh proof of the key that SEC-11 asks for before a key joins an account.
 
-The offer's text is `{"v":2,"pairing","panel","mcp","password","label","trust"}`: the pairing id, the panel id, the MCP key, the panel's
+The offer's text is `{"v":3,"pairing","panel","mcp","password","label","trust"}`: the pairing id, the panel id, the MCP key, the panel's
 password for the entry (32 random bytes), the account's display name to show (cleaned and cut as `ai` is, section 4) and the length of trust. Whoever
 holds a panel whose code somebody was talked into typing sees that name; it and the opaque `account` of `begin` are all a panel gets of the account before Allow. It names no address: the panel stays on the one in
 its firmware. The pairing id is the first 32 hex of `HMAC-SHA256(secret, "mcp-pairing")`.
 
 **Check digits.** The first 8 bytes of `HMAC-SHA256(secret, "mcp-check")` as a big-endian number, modulo 10,000, in four digits. The panel shows them on the Allow
 page; the service gives them to whoever typed the code, the AI app or the website, which show them to the person. Someone else who saw the code and typed it first
-has another account and so another secret: the person sees digits that are not theirs, and a name that is not theirs.
+has another account and so another secret: the person sees digits that are not theirs, and a name that is not theirs. The digits are no protection against whoever runs the entry **and** knows the code (section 7).
 
-**Why nobody in between can put in a key of their own:** the share's tag covers the panel key and the offer's covers the
+**Why nobody in between can put in a key of their own:** the share's tag covers the panel key and the link key, and the offer's covers the
 MCP key, the password and the panel id, all under a secret only the code gives. The panel takes an offer only
-when its tag verifies and it names the panel's own id and the pairing id it derived; the service takes a key only
+when its `v` is 3, its tag verifies and it names the panel's own id and the pairing id it derived; the service takes a key only
 when tag and `sig` verify and both name it.
 
 ### What each side then does
@@ -141,17 +141,17 @@ when tag and `sig` verify and both name it.
   guesses with a chance of 3 in a million per press of a person, and still meets the question on the glass. The service counts a wrong tag in
   `share` as a wrong code. Both can tell a wrong code only as a tag that does not verify.
 - On the website the person first says that this is their panel. The service holds the `offer` back until then, for at most
-  `bound_wait_s` less ten seconds; the panel gives an exchange without an offer up after `bound_wait_s`.
+  `bound_wait_s` less `offer_hold_less_s`; the panel gives an exchange without an offer up after `bound_wait_s`.
 - A good offer uses up the code and ends the other one. The panel then shows the label and the check digits, asks whether both are the person's own, and offers Allow and Refuse. Allow takes a hold; Refuse is a press and has the
   focus first on a panel without touch. `ask_timeout_s` without an answer is `timeout`.
-- On `allow` the panel stores the MCP key, the pairing id and the end, `until` = now + `trust` and never more than
+- On `allow` the panel stores its link key, the MCP key, the pairing id and the end, `until` = now + `trust` and never more than
   `trust_s`. It needs network time for that; without it the pairing page says so and offers no code.
 - The service binds the key in the registry and stores the password's SHA-256 **only after** a good `allow`, then sends `bound`.
 - A panel that has no `bound` `bound_wait_s` after `allow` drops the pairing. The service waits the same time after `bound` for the panel's first
-  `hello` as itself; without it, it releases the row. A panel whose login is refused before its first `welcome` drops the pairing too. So a
+  `status` as itself; without it, it releases the row. A panel whose login is refused before its first good message from the service in a session drops the pairing too. So a
   restart or a lost message on either side ends with both paired or neither.
-- A panel that was connected to another account asks once, naming both. On `allow` it adds `"released":<old panel id>,"release":<frame>`
-  to `answer`, the old pairing's `release` (section 5). The frame's signature covers the panel id but does not show it, so the
+- A panel that was connected to another account asks once, naming both. On `allow` it adds `"released":<old panel id>,"release":<release>`
+  to `answer`, the old pairing's `release` (section 5) in base64url. Its signature covers the panel id but does not show it, so the
   service needs `released` to know whose key verifies it. It ends the old connection before it binds the new one.
 - `end` with `account` says that the registry will never bind this key: another account holds it, or it was removed while the panel
   was off. The panel drops the key, and the next exchange makes a new one.
@@ -162,75 +162,110 @@ the panel is no wrong code. The total counts only tries that reached a live wind
 
 ## 3. Connecting
 
-Every connection starts with one signed exchange, and everything after it is bound to that exchange. A **frame** is
+Every connection starts with one exchange of two messages. It proves both ends to each other and gives each connection keys of its own; everything after it is
+encrypted and authenticated with those keys, in both directions. No message is signed but `release` (below).
+
+### The exchange
+It is **Noise_KK_25519_AESGCM_SHA256** of the Noise Protocol Framework, revision 34 (2018-07-11, noiseprotocol.org/noise.html), unchanged. That text and not this one
+defines every step; names in capitals or `code font` here are its names. In KK both ends know the other's lasting key before they start, which pairing gives them:
+
+| Noise's name | Here |
+|---|---|
+| initiator | the panel, always |
+| responder | the MCP service, always |
+| initiator's static key `s` | the panel's **link key**: X25519, made by the panel for one pairing |
+| responder's static key `s` | the **MCP key**: X25519, made by the service for one pairing |
+| `prologue` | the text `lumilang-mcp-3`, `<service>`, `<panel id>`, `<pairing id>`, joined by line feeds, with none at the end. `<service>` is the host name in the panel's firmware; the panel refuses a `begin` that names another |
+| payloads | JSON, below |
 
 ```
-<signature, 86 characters> . <sequence> . <expiry> . <kind> . <payload>
+-> e, es, ss    hello
+<- e, ee, se    welcome
 ```
 
-with no spaces, decimal numbers without leading zeros, and the payload to the end of the message. The signature covers
-these lines, joined by line feeds, then the frame from the sequence on:
+**Sources of the parts.** The pattern, the key schedule, the nonce form and `Split()`: Noise revision 34. X25519: RFC 7748. AES-256-GCM: NIST SP 800-38D. SHA-256: FIPS 180-4.
+HMAC: RFC 2104. HKDF, as Noise uses it: RFC 5869. The panel has all of them already, for SEC-36 and TLS, through PSA; the service has them in `node:crypto`. A `DH()` whose
+output is all zeros ends the exchange. Neither side brings a cipher, a curve or a derivation of its own, and neither offers a choice of them.
+Both sides run the published vectors for this very name, from the cacophony and snow projects, before any vector of ours.
 
-```
-lumilang-mcp-frame-1
-<dn or up>
-<panel id>
-<pairing id>
-<session id, or - where there is none yet>
-```
+### What goes over the wire
+The payload of each MQTT message on `mcp/<panel id>/…` is bytes, not text:
 
-What the lines name is known to both sides and not sent, so a frame moved to another panel, pairing, direction or
-connection does not verify.
+| Bytes | Message | From |
+|---|---|---|
+| `03 01`, then the first Noise message | `hello`; its payload `{"at":<time>,"max":<largest message it takes>}` | panel |
+| `03 02`, then the second Noise message | `welcome`; its payload `{}`, or `{"no":<why>}` | service |
+| `03 03`, `n` in 8 bytes, big-endian, then a Noise transport message | a **part** of a message | both |
+| `03 04`, nothing after it | `call` | service |
+| `03 05`, a signature in 64 bytes, then an expiry in decimal digits | `release` (section 5); all of this, the two first bytes too, is what `answer` carries | panel |
 
-**Taking a frame.** In this order, and any failure drops it with no answer, only a count:
-1. it was not retained, and has the form above;
-2. the signature verifies: the panel with the MCP key it trusts and only while the trust lives, the service with the
-   panel key bound at pairing, whatever login the sender used. Nothing of the frame is read as a command before this;
-3. the kind belongs where it came: `hello`, `welcome`, `no`, `call` and `release` have sequence 0 and no session; every other kind, a kind not known here too, has a session;
-4. in a session the sequence is above the last one taken in that direction (it starts at 1, gaps are fine, at most 2^32 − 1);
-5. the expiry has not passed and is at most `frame_expiry_max_s` ahead (`release`: `release_expiry_s`), with `clock_tolerance_s` as the reference has it.
+The first byte is the version of this contract. A `hello` or `welcome` has at most `handshake_message_max` bytes, these two included; its payload is a JSON object, and in `hello` both `at` and `max` are whole numbers and `max` is above 0. A message that starts otherwise, or is not of its form, is dropped without an answer and only counted.
 
-A sender uses `frame_default_expiry_s`. A panel without network time takes nothing.
+### Keys, and what each is bound to
+| Key | Made | Lives | Bound to |
+|---|---|---|---|
+| panel key (ECDSA P-256) | by the panel, one for each account connection | until that connection ends | the registry row (SEC-11). Signs `share` and `release`, nothing else |
+| link key (X25519) | by the panel, one for each pairing, in `share` | in the panel's secret storage, until the pairing ends | the pairing: the tag of `share` covers it |
+| MCP key (X25519) | by the service, one for each pairing, in `offer` | in the service's store, until the pairing ends | the pairing: the tag of `offer` covers it |
+| `e` of each side | new for each exchange, from the system's cryptographic random numbers; on the panel from the generator PSA uses, seeded from the hardware's entropy source, which `esp_random` has only while a radio or the SAR ADC source is on. The panel makes no key before that generator was seeded while such a source was on | in memory, until `Split()` or the next try | one exchange |
+| two transport keys | `Split()`: the first for up, the second for down | in memory, until the session ends | both lasting keys, both `e`, the prologue, and one direction |
 
-**The exchange.** The panel subscribes, then sends
-`hello` `{"v":2,"r":<32 random hex>,"e":<a P-256 public key made for this connection>,"max":<largest frame it takes>}`.
-The service answers with
-`welcome` `{"v":2,"hello":<SHA-256 of the whole hello frame, hex>,"r":<32 random hex>,"e":<its own>}`,
-and the panel takes only a welcome that names the hello it sent last, and only the first. Then
+- **Both identities**: the transport keys come from both static keys, as KK mixes them. The panel id, the pairing id, the service and the version stand in the prologue, which is not in the keys but in the hash both
+  handshake messages are checked against: with another prologue on either side the exchange fails and there is no session.
+- **One connection:** both `e` are new each time, so no two sessions share a key, also not after a restart or with a store set back to an older copy.
+- **One direction:** each key encrypts one way only. Neither end can be sent its own messages back.
+- No key of the exchange is used for anything else, and none of SEC-36's keys is used here.
 
-```
-session id = SHA-256("lumilang-mcp-session-1" LF || SHA-256(hello frame) || SHA-256(welcome frame)), 64 hex
-up key     = HKDF-SHA256(secret: ECDH of the two e, salt: the session id's 32 bytes, info: "lumilang-mcp-up-1"), 32 bytes
-```
+### Counting: no message twice, none out of turn
+- `n` is Noise's nonce. Each side counts its own from 0, one up for each part, and writes the number beside it, as section 11.4 of Noise allows. The sender raises `n` **before** the part leaves.
+- The receiver takes the first part of a session with any `n`, 0 included, and every later one only when its `n` is above the last it took; only then it decrypts. It remembers `n` only after the part decrypted, so a false one moves nothing. Gaps are fine: a lost part stays lost.
+- The highest `n` sent or taken is `number_max`, 2^32 − 1. A side that has used it sends nothing more in this session: the panel starts a new exchange, the service sends `call`. The counters stand in memory only.
+- A part holds one byte, `1` for the first part of a message plus `2` for the last, and then up to `part_down_max` or `part_up_max` bytes of the message; with any other value of that byte it is dropped. The parts of one message have consecutive `n`.
+  A gap throws away what was gathered. A first part throws it away too and begins the new message. A part that is not a first one and continues nothing is dropped. The first part holds the whole expiry and kind, or it is dropped.
+- The receiver has a largest message: the panel's is `max` in its `hello`, the service's is `message_up_whole_max`. It is checked **before** a part is added; more bytes throw away what was gathered. One message is gathered at a time.
+- **Nothing of a message is acted on, shown or answered before its last part was taken.**
+- A message is `<expiry>.<kind>.<payload>`. Its number, which `re` in an answer repeats, is the `n` of its first part, and names a message of the same session only. Its expiry is judged **when the last part was taken**, before anything is acted on, and what is half gathered is thrown away when its
+  expiry passes. So whoever runs the entry can hold a message back, but no part of it for longer than that.
+- An expiry is good when `now − clock_tolerance_s ≤ expiry ≤ now + frame_expiry_max_s + clock_tolerance_s`, on both sides alike. A sender uses its own time + `frame_default_expiry_s`. A panel without network time takes nothing and sends no `hello`.
 
-Both one-connection private keys are wiped once the up key is made. Nothing about sequences is ever written to flash.
+### Starting, starting again
+- The panel subscribes, then sends `hello`. With no good `welcome` it makes a new `e` and a new `hello` after each of `hello_retry_s`, then at the last of them. It wipes the `e` before, so it takes only the answer to its last one.
+- **A message that does not decrypt changes nothing**: both sides read a handshake message on a copy of their state and keep the copy only when it verified.
+- The service first counts: a panel gets `hellos_per_minute`, checked before any computing; one more is dropped. It takes a `hello` whose `at` is within `clock_tolerance_s` of its own clock before or after, plus `frame_default_expiry_s` for one that was on its way, and each only once:
+  it remembers a hash of it for as long as its `at` can be good. To one outside that time that verifies it answers `{"no":"clock"}`. So both ends that have a session also take each other's messages.
+- The service's answer is a new session that **waits**, beside the old one. Only one waits for a panel, the newest. The first part from the panel that decrypts in it makes it **the** session and ends the old one; the panel sends `status` at once for that. Until then the service sends nothing in it but the `welcome`.
+  So a `hello` sent again or held back by somebody else ends nothing that works, and neither does one from a thief of the MCP key alone (Noise, section 7.7: the first message of KK is open to that).
+- A session that waits longer than `session_wait_s` is wiped.
+- **Both ends find back to one session.** When the service drops a waiting session so, or gets a part from the panel that decrypts neither in the session nor in the waiting one, it sends `call`, at most once in `call_answer_every_s`. A part dropped only because its `n` is not above the last causes none.
+  And the panel sends `status` again when it got nothing in a new session for `answer_wait_s`, and after a second time without an answer a new `hello`; the service answers every `status` with the kind `heard`, after a pending `end-approval`.
+- The panel's old session goes with the first good `welcome`.
+- **A new session, for whatever reason, ends what was open in the old one**, on both sides: every question, every design that waits, every message half gathered. Nothing of it is answered, drawn or sent later, and a press on a question of the old one does nothing.
+  What is on the glass, the trust and an approval stay as they are.
+- After a lost connection, a restart or a new version on either side there is no session: nothing is resumed, and a new exchange starts. After a lost connection the panel dials again after `reconnect_first_s`, doubling to `reconnect_max_s` with some randomness, so that a returning entry is not met by every panel at once.
+- The panel starts a new exchange also when a session is older than `session_max_s`, at a moment when no question is open.
+  Each side ends and wipes a session `session_end_after_max_s` after `session_max_s`, the panel too, whether or not a new one stands; the age is measured on a clock that cannot be set back. So a stolen transport key opens a day at most.
+- `{"no":…}` in `welcome` says why there is no session, and gives none; the panel shows it, keeps its own trust as it was, and tries again after `reconnect_max_s`. The reasons are `clock`, and `trust_ended` as long as the service still has the MCP key. Without that key the service is silent, and the panel's own end holds.
+  A `no` ends and displaces no session at the service, running or waiting. On the panel it does not count as a good `welcome`: an old session goes on until its own end. After `clock` the panel asks for network time again before its next `hello`.
+- `call` asks for a new `hello`: when the service lost its sessions or its own connection to the entry, and in the two cases above. After such a loss it counts a panel as not connected until it hears it.
+  While the service has no session for a panel whose trust it holds as running and which is not switched off, it repeats `call` after `call_answer_every_s`, doubling to `reconnect_max_s`, until a session stands. `call` is **not authenticated**: a panel answers with at most one `hello` in `call_answer_every_s`, and its
+  session goes on until a good `welcome` came. A false one costs an exchange, and with it a question that was open: whoever runs the entry can stop a message anyway.
+- **A login that is refused** (CONNACK 4 or 5) is no proof of anything, since the entry says it. A panel whose pairing was once in use keeps it, says on its AI page that the service does not know it, and dials again after `reconnect_max_s`; only its own end, a person at the panel or `remove` in a session drops the pairing. The two exceptions are in
+  sections 2 and 5: before its first good message from the service in a session, which the panel stores as having happened, and when all it has left to say is a `release`.
 
-- With no welcome the panel sends a new hello after each of `hello_retry_s`, then at the last of them.
-- The service takes a hello once: it remembers the hash of each until it has expired. The session before stays until the first good frame inside the new one, so a hello sent again by somebody else ends nothing.
-- A lost session ends every question, and every design that waits, on both sides. Nothing of it is answered or drawn later.
-- `no` `{"hello":…,"why":…}` in place of a welcome says why not, as long as the service has the key to sign it; without it the service is silent, and the panel's own end holds; at `pairing_unknown` or `trust_ended` the panel disconnects and shows it, and keeps its own trust as it was.
-- A service that lost its sessions, or its own connection to the entry, counts no panel as connected until it hears it, and sends `call` `{"r":<32 random hex>}`; a panel answers with a new hello, at most once in `call_answer_every_s`.
-- After a lost connection the panel dials again after `reconnect_first_s`, doubling to `reconnect_max_s` with some
-  randomness, so that a returning entry is not met by every panel at once.
+### Wiping
+- Each `e`, the chaining key and the handshake hash: as soon as `Split()` is done, the exchange fails or a new one starts.
+- The transport keys on the panel: when its connection to the entry is lost, a new session begins, the session is too old (above), or the trust, the pairing or the account connection ends, and at Off.
+- The transport keys in the service, which is not told when a panel leaves the entry: when a newer session took over, a waiting one ran out, the session is too old (above), its own connection to the entry is lost, or the pairing ends or is switched off.
+- The link key: from storage, when the pairing ends in any way (section 5). The MCP key: the same, from the store.
+- Wiping means overwriting in a way the compiler keeps (`mbedtls_platform_zeroize` on the panel). In the service's language a copy may stay in memory until it is reused; it writes no session key to disk, a log or an error text.
 
-**What the panel sends is encrypted** (`encrypt_up`). In a session its frame is sealed whole, signature included:
-
-```
-e . <sequence> . <AES-256-GCM of the frame, 16-byte tag last>
-```
-
-with the up key, the sequence as a 12-byte big-endian nonce, and `lumilang-mcp-up-1`, panel id, pairing id, session id
-and sequence, joined by line feeds, as associated data. The sequence inside must be the one outside. The entry is left
-with the topic, the size, the time and the count. A panel built without `encrypt_up` leaves out `e` in its hello and
-sends plain frames; a service that wants encryption answers `no` with `encryption_required`, and one that sent `e` in
-its welcome refuses a plain frame. What the service sends is signed, not encrypted: whoever runs the entry can read a screen.
-
-Signing and taking a frame are one function each on both sides. Version 1 signs every frame. Should that cost too much
-on the smallest chip, a later version may sign only `hello` and `welcome` and seal the rest under keys made there; nothing else would change.
+### Version 2 is refused
+Nothing is negotiated. The version stands in the wire's first byte, in the prologue, in the server's text of the pairing code's exchange (`mcp3.…`) and in `open`. The service answers an `open` with another `v` with `end` and `version`, drops frames of version 2 like noise, and
+deletes pairings of version 2 when it starts; the panel does the same with what it kept. No released panel spoke version 2.
 
 ## 4. Requests and answers
 
-From the service. A request is known by its sequence; `re` in the answer repeats it. This table is all an agent can ask of a panel (SEC-44); there is
+From the service. A request is known by its number (section 3); `re` in the answer repeats it. This table is all an agent can ask of a panel (SEC-44); there is
 no permission that adds to it.
 
 | Kind | Payload |
@@ -239,16 +274,17 @@ no permission that adds to it.
 | `state` | `{"agent":<connection>,"state":{…}}`: the values to merge into the agent screen that is shown |
 | `clear` | `{"agent":<connection>}` |
 | `end-approval` | `{"agent":<connection>}`: the person ended the approval on the account page, or that sign-in is over; there is no kind that gives, changes or lengthens one |
+| `heard` | `{}`: the answer to a `status`; nothing else comes of it |
 | `ask-renew` | `{}`, see section 5 |
 | `remove` | `{}`, see section 5 |
 
-From the panel, all signed with the panel key:
+From the panel, all in a session:
 
 | Kind | Payload |
 |---|---|
 | `status` | `{"until":<time>,"board":…,"fw":…,"width":…,"height":…}` first in every session and after every change; while an approval runs also `"approval":{"agent":…,"until":<time>}` |
-| `asking` | `{"re":<sequence>,"design":<hash>}`: the person is asked about this `screen`; its `answer` follows. `<hash>` here and below is the SHA-256 of the document, in hex |
-| `answer` | `{"re":<sequence>,"ok":true,"data":…}` or `{"re":…,"ok":false,"why":<reason>}` with `text` for a person; to a `screen` with `"design":<hash>` too |
+| `asking` | `{"re":<number>,"design":<hash>}`: the person is asked about this `screen`; its `answer` follows. `<hash>` here and below is the SHA-256 of the document, in hex |
+| `answer` | `{"re":<number>,"ok":true,"data":…}` or `{"re":…,"ok":false,"why":<reason>}` with `text` for a person; to a `screen` with `"design":<hash>` too |
 | `undone` | `{"design":<hash>}`: the person took it back |
 | `input` | `{"agent":<connection>,"design":<hash>,"id":<name>,"event":"tap"}`, or with `"event":"value","value":…`, from an agent screen only; the service gives it to that connection and to no other. The name of a tap is what the document's `emit` gives; that of a value is the node's id, or its `emit` where it has none |
 | `off` | `{}`: the person switched AI off on the panel, see section 5 |
@@ -293,11 +329,14 @@ Pairing lets an agent **ask** to show a design; it shows none by itself. The ans
   and Off remove it from the glass, and the panel forgets a design held for Undo that was drawn under it; at its own end it stays, still, and the band says that the approval has ended.
 - The service stops designs of that connection the moment the person ends the approval on the account page, whether the panel is connected or not. It keeps the `end-approval`
   until the panel's `status` no longer names the approval, sends it before anything else in each new session, and the page says that the panel has not heard it yet.
+- A store set back to an older copy has forgotten ends. So the service writes beside its store, where a copy of the store does not reach, a number that only grows, and compares both at its start. It is raised before every write that ends something (an approval, a sign-in, a trust, a pairing), first beside the store, then in it, and only then is the end confirmed to anybody.
+  If the two differ or one is missing, the store counts as older: the service then opens no session before the account service has confirmed the pairing's row, and sends `end-approval` for an approval named in the first `status` of each pairing after that start;
+  the pairing is then marked as done in the store. At that start the service first marks every pairing as not yet done, in the store, and only then sets both numbers to one new value above either; a pairing's mark outlasts further starts.
 - Its end is a time on the clock, and beside it the powered hours are counted down in storage: each hour is taken off **before** it is used, so a restart costs up to
   an hour and never gives one. Beside each approval the panel stores the latest time it has seen since the press, with each of these writes. It moves that
-  time on only when a good frame's expiry agrees with the clock (section 3, rule 5), so one false network time locks nothing for good, and it starts anew at the next press. While the clock is
+  time on only when a good message's expiry agrees with the clock (section 3), so one false network time locks nothing for good, and it starts anew at the next press. While the clock is
   behind it by more than `clock_tolerance_s`, or there is no network time, no approval counts. So neither a clock set back, a restart, a power cut nor all of them together lengthen
-  it, as long as the service is honest about the time: days without power are counted by the clock alone, and a clock set back far fails rule 5.
+  it, as long as the service is honest about the time: days without power are counted by the clock alone, and with a clock set back far no message's expiry is good.
 - Nothing extends it: not use, a newer design, a renewal of the access or any message. More time takes a new answer to a new question, after it has ended.
 - While it runs the panel says so in its Settings and on its AI page, with the AI's name, the end and "End now"; Settings can be reached from every agent screen.
   The account page shows it and can end it. It cannot give one.
@@ -311,9 +350,9 @@ Pairing lets an agent **ask** to show a design; it shows none by itself. The ans
 - The panel refuses any other kind with `unknown_kind`, so a new one starts as not allowed.
 - An agent screen is laid out below a band the panel draws itself, which says that an AI made it and leads to the AI page (SEC-46).
 - An `input` goes to the service only. It calls nothing in the home. A tap sent from afar never reaches a question, the AI page or the band.
-- Signing and checking take a good part of a second on the smallest chips, so the panel does both off the task that
-  draws, and sends at most one `input` for a name per `input_every_ms`: a dragged slider reports its latest value, and always its last.
-- A frame above the panel's `max` is not sent by the service; the agent gets `too_big` with the size.
+- The exchange of section 3 takes a good part of a second on the smallest chips, so the panel does it off the task that
+  draws. It sends at most one `input` for a name per `input_every_ms`: a dragged slider reports its latest value, and always its last.
+- A message above the panel's `max` is not sent by the service; the agent gets `too_big` with the size.
 - The service answers the agent `no_answer` after `answer_wait_s` without `asking` or `answer`, `not_connected` while there is no session. After `asking`
   it says `waiting`, and that a person at the panel has to press Show.
 - The service publishes only when the account owns the panel and the trust it knows has not ended.
@@ -348,20 +387,21 @@ time it has seen since the pairing, as for an approval (section 4); whichever ru
   the trust lives. A hold sets `until` to now + `trust_s` for the MCP key it already holds, and the panel sends `status`.
   `ask-renew` only makes the panel show that prompt: at most once in `renew_ask_every_s`, not before the last
   `renew_prompt_last_s`, not after a Decline. The code is not needed again. After the end it is.
-- **Keys.** The MCP key is never replaced over the link, whoever signs the request. A new MCP key takes a new code. The
+- **Keys.** The MCP key and the link key are never replaced over the link, whoever asks. A new MCP key takes a new code. The
   panel key stays until the account connection ends.
-- **Password.** It ends with the account connection. Who has it can take the panel's place at the entry: throw the panel off the link and read what is sent down meanwhile, which is signed but not encrypted. Without the
-  panel key they can neither open a session nor answer, so nothing is sent for long: the service sends designs only in a session.
-- **Expiry.** The panel drops the MCP key and every agent screen, document and open question, disconnects and
-  stays off the entry. The panel key and password stay. The service signs nothing for the pairing any more.
+- **Password.** It ends with the account connection. Who has it can take the panel's place at the entry: throw the panel off the link and receive what is sent meanwhile, which they cannot read. Without the
+  link key they can neither open a session nor answer.
+- **Expiry.** The panel drops the link key, the MCP key and every agent screen, document and open question, disconnects and
+  stays off the entry. The panel key and password stay. The service opens no session for the pairing any more.
 - **Off.** A single press on the panel's AI page (SEC-47). The panel stores it first, removes the agent screen, any question and any approval, discards what waits, sends
   `off` if it is connected, and closes the link; while off it opens none, over restarts and updates. The end keeps counting. Only a press on the panel
   switches on again; no message does, and the service has none for it. The service then answers the agent `switched_off`.
 - **Unpair on the panel.** As expiry, at once and offline too. The panel then owes the service a
-  `release` frame, payload `{}`, no session: sent on its up topic when it can connect, or with the next pairing's `answer`.
-  The service verifies it with the bound panel key, releases the row and ends the password. The panel drops key,
+  `release`, which needs no session: sent on its up topic when it can connect, or with the next pairing's `answer`. The panel makes it at once, by the panel key over
+  `lumilang-mcp-release-3`, the panel id, the pairing id and the expiry, joined by line feeds; the expiry is `release_expiry_s` ahead. Sent twice it does nothing more.
+  The service checks that the expiry has not passed and is at most `release_expiry_s` ahead, with `clock_tolerance_s`, verifies it with the bound panel key, releases the row and ends the password. The panel drops key,
   password and `release` when the entry refuses the login, or after `release_expiry_s`. That key is never used again.
-- **Removal by the service** (website, account). The service stops signing for the agent at once, sends
+- **Removal by the service** (website, account). The service takes nothing more from the agent at once, sends
   `remove`, and ends the password without waiting for an answer; the entry closes the connection. The panel does as at expiry and drops the panel key too.
   A panel that was off never hears it and keeps what it shows until its own end.
 - **A deleted account.** Each of its panels goes as at a removal. The account service has this service forget the account the moment
@@ -381,10 +421,14 @@ on the panel and give the code), `code_wrong`, `code_expired`, `limited` with `r
 
 ## 7. What this does not do
 
-- Whoever runs the entry can drop or delay messages, see sizes and times, and read screens sent to a panel.
-- Whoever steals an MCP key can ask to show designs on that one panel, and under an approval show them, until its end, Off or Unpair.
+- Whoever runs the entry can drop messages, hold them back until they expire, and see sizes, counts and times. They read nothing and change nothing.
+- The entry sees which panel id a message is for. The exchange hides no identity from it: it knows both already.
+- Whoever steals an MCP key, and can reach the entry as the service, is the service to that one panel: they can ask to show designs, under an approval show them, read taps and what is typed, and send `remove`, until the end, Off or Unpair.
+- Whoever steals a link key, knows the MCP key's public half and the pairing id, and can publish on the panel's up topic, is that panel to the service: they read the designs sent to it, send false taps and a false `until`, and take the place of the real one. It gives nothing on the panel itself, and past
+  sessions stay closed. All of it stands in the panel's storage, so whoever holds the panel and can read its flash has it.
+- **Whoever runs the entry and learns a code while it works can sit between the two ends of a pairing**: one exchange with each. The check digits do not show it, since four digits can be hit by trying. Such a person would then read and change everything until the access ends.
 - The service gets the code, so a hostile service could pair the panel and show another account's name.
-- A signature proves who sent a tap's report, not that a finger made it, when the panel's own firmware is replaced.
+- A session proves which panel sent a tap's report, not that a finger made it, when the panel's own firmware is replaced.
 - **While an approval runs, whoever has taken over the account or that AI connection can put designs of their choice on this panel**, false or alarming ones too, and
   read taps on them. They reach no setting, firmware, other screen or device of the home. End now, Off and the approval's own end stop it.
 - **Taps include what a person types.** A design can ask for a password and send it to the AI. The band says that an AI made the screen; no check of the panel can tell a question

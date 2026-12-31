@@ -8,7 +8,8 @@
 `check --with` starts COMMAND once, writes one question a line on its input and reads one answer a line. A question is
 {"do": NAME, ...inputs}, an answer {"out": VALUE} with null for "refused"; `answer` is this file as such a program and
 shows the names and inputs. Needs Python 3.11 and `cryptography` 45 or newer, whose functions do all the cryptography;
-only CPace's map from the code to a curve point is written here (SEC-36), and vectors/lan-join-cpace.json holds it.
+only CPace's map from the code to a curve point (SEC-36) and the order of Noise's steps are written here, and the published
+vectors in vectors/lan-join-cpace.json and vectors/noise-kk.json hold them.
 """
 import argparse
 import base64
@@ -23,14 +24,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VECTORS = ROOT / "vectors" / "mcp-panel.json"
+KK_VECTORS = ROOT / "vectors" / "noise-kk.json"
 VALUES = json.loads((ROOT / "mcp-panel" / "values.json").read_text())
 FIELD, CURVE_A = 2**255 - 19, 486662
 P256_ORDER = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
 SPKI_P256 = bytes.fromhex("3059301306072a8648ce3d020106082a8648ce3d030107034200")
-NUMBER = re.compile(r"0|[1-9][0-9]{0,15}")
-FRAME = re.compile(rb"([A-Za-z0-9_-]{86})\.((0|[1-9][0-9]{0,9})\.([1-9][0-9]{0,15})\.([a-z-]{1,16})\.(.*))", re.DOTALL)
-SEALED = re.compile(rb"e\.([1-9][0-9]{0,9})\.(.{17,})", re.DOTALL)
-SEQUENCE_MAX = 2**32 - 1
+MESSAGE = re.compile(rb"([1-9][0-9]{0,15})\.([a-z-]{1,16})\.(.*)", re.DOTALL)
+RELEASE = re.compile(rb"\x03\x05(.{64})([1-9][0-9]{0,15})", re.DOTALL)
+NOISE = b"Noise_KK_25519_AESGCM_SHA256"
+HELLO, WELCOME, PART, CALL = (bytes([VALUES["types"]["version"], VALUES["types"][name]]) for name in ("hello", "welcome", "part", "call"))
+NUMBER_MAX = VALUES["fixed"]["number_max"]
 
 
 def b64(raw):
@@ -130,7 +133,7 @@ def multiply(scalar, point):
 
 
 def server_text(service, window, account):
-    return f"mcp2.{service}.{window}.{account}"
+    return f"mcp3.{service}.{window}.{account}"
 
 
 def exchange(code, panel, server, panel_nonce, server_nonce, server_scalar, panel_scalar):
@@ -146,8 +149,8 @@ def tag(secret, label, text):
     return mac(mac(bytes.fromhex(secret), label.encode()), text).hex()
 
 
-def bind_text(panel_nonce, server_nonce, public):
-    return f"lumilang-mcp-bind-2\n{panel_nonce}\n{server_nonce}\n{public}".encode()
+def bind_text(panel_nonce, server_nonce, public, link):
+    return f"lumilang-mcp-bind-3\n{panel_nonce}\n{server_nonce}\n{public}\n{link}".encode()
 
 
 def offer_seal(secret, body):
@@ -164,6 +167,13 @@ def offer_open(secret, offer):
     return AESGCM(mac(bytes.fromhex(secret), b"login")).decrypt(bytes(12), bytes.fromhex(sealed), None).decode()
 
 
+def offer_judge(secret, panel, offer):
+    """Whether the panel may show the offer: its tag, the contract's version, its own id and the pairing id it derived."""
+    text = offer_open(secret, offer)
+    said = json.loads(text) if text else {}
+    return said.get("v") == VALUES["version"] and said.get("panel") == panel and said.get("pairing") == pairing_id(secret)
+
+
 def pairing_id(secret):
     return mac(bytes.fromhex(secret), b"mcp-pairing").hex()[:32]
 
@@ -172,82 +182,197 @@ def check_digits(secret):
     return f"{int.from_bytes(mac(bytes.fromhex(secret), b'mcp-check')[:8], 'big') % 10000:04}"
 
 
-# --- frames
+# --- a session: Noise_KK_25519_AESGCM_SHA256, revision 34; the names in Handshake are that text's
 
-def signed_text(direction, panel, pairing, session, rest):
-    return f"lumilang-mcp-frame-1\n{direction}\n{panel}\n{pairing}\n{session or '-'}\n".encode() + rest
-
-
-def frame_make(key, direction, panel, pairing, session, sequence, expiry, kind, payload):
-    rest = f"{sequence}.{expiry}.{kind}.{payload}".encode()
-    return sign(key, signed_text(direction, panel, pairing, session, rest)).encode() + b"." + rest
+def x25519_public(scalar):
+    from cryptography.hazmat.primitives import serialization as s
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+    return X25519PrivateKey.from_private_bytes(scalar).public_key().public_bytes(s.Encoding.Raw, s.PublicFormat.Raw)
 
 
-def expiry_good(direction, kind, expiry, now):
-    fixed = VALUES["fixed"]
-    room = fixed["release_expiry_s"] if kind == "release" else fixed["frame_expiry_max_s"]
-    late = fixed["clock_tolerance_s"] if direction == "up" else 0
-    return now - late <= expiry <= now + room + fixed["clock_tolerance_s"]
-
-
-def frame_take(public, direction, panel, pairing, session, last, now, frame):
-    """The frame's sequence, kind and payload; None for anything that must not be acted on or answered. The signature
-    is checked before a byte of the frame is used for more than finding it."""
-    parts = FRAME.fullmatch(frame)
-    if not parts or not verify(public, signed_text(direction, panel, pairing, session, parts[2]), parts[1].decode()):
-        return None
-    sequence, expiry, kind = int(parts[3]), int(parts[4]), parts[5].decode()
-    known = VALUES["kinds"][direction].get(kind)
-    if (known["session"] if known else True) != bool(session):
-        return None
-    in_order = last < sequence <= SEQUENCE_MAX if session else sequence == 0
-    if not in_order or not expiry_good(direction, kind, expiry, now):
-        return None
-    return {"sequence": sequence, "kind": kind, "payload": parts[6].decode()}
-
-
-def session_id(hello, welcome):
-    return hashlib.sha256(b"lumilang-mcp-session-1\n" + hashlib.sha256(hello).digest() + hashlib.sha256(welcome).digest()).hexdigest()
-
-
-def up_key(number, public, session):
+def hkdf(chaining_key, material):
     from cryptography.hazmat.primitives import hashes
-    from cryptography.hazmat.primitives.asymmetric import ec
     from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-    shared = private_key(number).exchange(ec.ECDH(), public_key(public))
-    return HKDF(hashes.SHA256(), 32, bytes.fromhex(session), b"lumilang-mcp-up-1").derive(shared).hex()
+    out = HKDF(hashes.SHA256(), 64, chaining_key, b"").derive(material)
+    return out[:32], out[32:]
 
 
-def up_text(panel, pairing, session, sequence):
-    return f"lumilang-mcp-up-1\n{panel}\n{pairing}\n{session}\n{sequence}".encode()
-
-
-def up_seal(key, panel, pairing, session, sequence, frame):
+def aead(key, n):
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    body = AESGCM(bytes.fromhex(key)).encrypt(sequence.to_bytes(12, "big"), frame, up_text(panel, pairing, session, sequence))
-    return f"e.{sequence}.".encode() + body
+    return AESGCM(key), bytes(4) + n.to_bytes(8, "big")
 
 
-def up_open(key, panel, pairing, session, last, sealed):
-    """The signed frame inside; None when it was changed, moved or repeated. frame_take() then judges it."""
+class Handshake:
+    def __init__(self, prologue, panel_static, mcp_static):
+        self.h = NOISE.ljust(32, b"\0")
+        self.ck, self.k, self.n = self.h, None, 0
+        for known in (prologue, panel_static, mcp_static):
+            self.mix_hash(known)
+
+    def mix_hash(self, data):
+        self.h = hashlib.sha256(self.h + data).digest()
+
+    def mix_key(self, scalar, point):
+        self.ck, self.k = hkdf(self.ck, multiply(scalar, point))
+        self.n = 0
+
+    def seal(self, payload):
+        cipher, nonce = aead(self.k, self.n)
+        sealed = cipher.encrypt(nonce, payload, self.h)
+        self.mix_hash(sealed)
+        self.n += 1
+        return sealed
+
+    def open(self, sealed):
+        cipher, nonce = aead(self.k, self.n)
+        payload = cipher.decrypt(nonce, sealed, self.h)
+        self.mix_hash(sealed)
+        self.n += 1
+        return payload
+
+    def split(self):
+        up, down = hkdf(self.ck, b"")
+        return {"up": up.hex(), "down": down.hex()}
+
+
+def prologue_text(service, panel, pairing):
+    return f"lumilang-mcp-3\n{service}\n{panel}\n{pairing}".encode()
+
+
+def hello_make(prologue, link, mcp_public, once, payload):
+    """The first Noise message and the panel's state after it."""
+    state, own = Handshake(prologue, x25519_public(link), mcp_public), x25519_public(once)
+    state.mix_hash(own)
+    state.mix_key(once, mcp_public)
+    state.mix_key(link, mcp_public)
+    return own + state.seal(payload), state
+
+
+def hello_take(prologue, mcp, link_public, noise):
+    """The payload and the service's state after it."""
+    state = Handshake(prologue, link_public, x25519_public(mcp))
+    state.mix_hash(noise[:32])
+    state.mix_key(mcp, noise[:32])
+    state.mix_key(mcp, link_public)
+    return state.open(noise[32:]), state
+
+
+def welcome_make(prologue, mcp, link_public, once, hello, payload):
+    _, state = hello_take(prologue, mcp, link_public, hello)
+    own = x25519_public(once)
+    state.mix_hash(own)
+    state.mix_key(once, hello[:32])
+    state.mix_key(once, link_public)
+    return {"noise": (own + state.seal(payload)).hex(), **state.split()}
+
+
+def welcome_take(prologue, link, mcp_public, once, hello_payload, noise):
+    _, state = hello_make(prologue, link, mcp_public, once, hello_payload)
+    state.mix_hash(noise[:32])
+    state.mix_key(once, noise[:32])
+    state.mix_key(link, noise[:32])
+    return {"payload": state.open(noise[32:]).hex(), **state.split()}
+
+
+def hello_judge(prologue, mcp, link_public, now, message):
+    """What the service answers a hello it has not seen before: `welcome`, `clock`, or None for silence."""
+    fixed = VALUES["fixed"]
+    if message[:2] != HELLO or not 2 + 48 <= len(message) <= fixed["handshake_message_max"]:
+        return None
+    said, room = json.loads(hello_take(prologue, mcp, link_public, message[2:])[0]), fixed["clock_tolerance_s"]
+    if not isinstance(said, dict) or type(said.get("at")) is not int or type(said.get("max")) is not int or said["max"] < 1:
+        return None
+    return "welcome" if now - fixed["frame_default_expiry_s"] - room <= said["at"] <= now + room else "clock"
+
+
+def welcome_judge(prologue, link, mcp_public, once, hello_payload, message):
+    """What the panel does with a welcome: `session`, `no`, or None for one it drops."""
+    if message[:2] != WELCOME or not 2 + 48 <= len(message) <= VALUES["fixed"]["handshake_message_max"]:
+        return None
+    said = json.loads(raw(welcome_take(prologue, link, mcp_public, once, hello_payload, message[2:])["payload"]))
+    return None if not isinstance(said, dict) else "no" if "no" in said else "session"
+
+
+# --- messages in parts
+
+def part_make(key, n, flags, piece):
+    cipher, nonce = aead(key, n)
+    return PART + n.to_bytes(8, "big") + cipher.encrypt(nonce, bytes([flags]) + piece, b"")
+
+
+def message_parts(key, n, piece_max, expiry, kind, payload):
+    text = f"{expiry}.{kind}.{payload}".encode()
+    pieces = [text[at:at + piece_max] for at in range(0, len(text), piece_max)]
+    return [part_make(key, n + at, (at == 0) + 2 * (at == len(pieces) - 1), piece) for at, piece in enumerate(pieces)]
+
+
+def expiry_good(expiry, now, room):
+    late = VALUES["fixed"]["clock_tolerance_s"]
+    return now - late <= expiry <= now + room + late
+
+
+def parts_take(key, message_max, arrivals):
+    """The messages to act on, from (time, bytes) in the order they came. Each part is judged as it comes: number, tag, place in its
+    message, size; the expiry when the last one was taken."""
     from cryptography.exceptions import InvalidTag
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    parts = SEALED.fullmatch(sealed)
-    if not parts or not last < int(parts[1]) <= SEQUENCE_MAX:
-        return None
-    sequence = int(parts[1])
-    try:
-        frame = AESGCM(bytes.fromhex(key)).decrypt(sequence.to_bytes(12, "big"), parts[2], up_text(panel, pairing, session, sequence))
-    except InvalidTag:
-        return None
-    inner = FRAME.fullmatch(frame)
-    return frame if inner and int(inner[3]) == sequence else None
+    last, gathered, taken = -1, None, []
+    for now, message in arrivals:
+        n = int.from_bytes(message[2:10], "big")
+        if message[:2] != PART or len(message) < 10 + 1 + 16 or not last < n <= NUMBER_MAX:
+            continue
+        cipher, nonce = aead(key, n)
+        try:
+            plain = cipher.decrypt(nonce, message[10:], b"")
+        except InvalidTag:
+            continue
+        follows, last = n == last + 1, n
+        flags, piece = plain[0], plain[1:]
+        if flags > 3:
+            gathered = None
+            continue
+        if flags & 1:
+            gathered = {"number": n, "text": b""} if MESSAGE.fullmatch(piece) else None
+        elif not follows:
+            gathered = None
+        if gathered is None:
+            continue
+        if len(gathered["text"]) + len(piece) > message_max:
+            gathered = None
+            continue
+        gathered["text"] += piece
+        if flags & 2:
+            expiry, kind, payload = MESSAGE.fullmatch(gathered["text"]).groups()
+            if expiry_good(int(expiry), now, VALUES["fixed"]["frame_expiry_max_s"]):
+                taken.append({"number": gathered["number"], "kind": kind.decode(), "payload": payload.hex()})
+            gathered = None
+    return taken
+
+
+# --- the one signed message: a panel leaves its account
+
+def release_text(panel, pairing, expiry):
+    return f"lumilang-mcp-release-3\n{panel}\n{pairing}\n{expiry}".encode()
+
+
+def release_make(number, panel, pairing, expiry):
+    return b"\x03\x05" + unb64(sign(number, release_text(panel, pairing, expiry))) + str(expiry).encode()
+
+
+def release_take(public, panel, pairing, now, message):
+    parts = RELEASE.fullmatch(message)
+    if not parts or not expiry_good(int(parts[2]), now, VALUES["fixed"]["release_expiry_s"]):
+        return False
+    return verify(public, release_text(panel, pairing, int(parts[2])), b64(parts[1]))
 
 
 # --- the questions
 
 def hexed(value):
     return value.hex() if isinstance(value, bytes) else value
+
+
+def raw(text):
+    return bytes.fromhex(text)
 
 
 ANSWERS = {
@@ -259,26 +384,37 @@ ANSWERS = {
     "check_digits": lambda q: check_digits(q["secret"]),
     "pairing_id": lambda q: pairing_id(q["secret"]),
     "offer_open": lambda q: offer_open(q["secret"], q["offer"]),
-    "bind": lambda q: verify(q["public"], bind_text(q["panel_nonce"], q["server_nonce"], q["public"]), q["signature"]),
-    "frame_take": lambda q: frame_take(q["public"], q["direction"], q["panel"], q["pairing"], q["session"], q["last"], q["now"],
-                                       bytes.fromhex(q["frame"])),
-    "session_id": lambda q: session_id(bytes.fromhex(q["hello"]), bytes.fromhex(q["welcome"])),
-    "up_key": lambda q: up_key(q["private"], q["public"], q["session"]),
-    "up_open": lambda q: up_open(q["key"], q["panel"], q["pairing"], q["session"], q["last"], bytes.fromhex(q["sealed"])),
-    "up_seal": lambda q: up_seal(q["key"], q["panel"], q["pairing"], q["session"], q["sequence"], bytes.fromhex(q["frame"])),
-    "frame_make": lambda q: frame_make(q["private"], q["direction"], q["panel"], q["pairing"], q["session"], q["sequence"],
-                                       q["expiry"], q["kind"], q["payload"]),
+    "offer_judge": lambda q: offer_judge(q["secret"], q["panel"], q["offer"]),
+    "bind": lambda q: verify(q["public"], bind_text(q["panel_nonce"], q["server_nonce"], q["public"], q["link"]), q["signature"]),
+    "hello_make": lambda q: hello_make(raw(q["prologue"]), raw(q["link"]), raw(q["mcp_public"]), raw(q["once"]), raw(q["payload"]))[0],
+    "hello_take": lambda q: hello_take(raw(q["prologue"]), raw(q["mcp"]), raw(q["link_public"]), raw(q["noise"]))[0],
+    "welcome_make": lambda q: welcome_make(raw(q["prologue"]), raw(q["mcp"]), raw(q["link_public"]), raw(q["once"]), raw(q["hello"]), raw(q["payload"])),
+    "welcome_take": lambda q: welcome_take(raw(q["prologue"]), raw(q["link"]), raw(q["mcp_public"]), raw(q["once"]), raw(q["hello_payload"]),
+                                           raw(q["noise"])),
+    "prologue": lambda q: prologue_text(q["service"], q["panel"], q["pairing"]),
+    "hello_judge": lambda q: hello_judge(raw(q["prologue"]), raw(q["mcp"]), raw(q["link_public"]), q["now"], raw(q["message"])),
+    "welcome_judge": lambda q: welcome_judge(raw(q["prologue"]), raw(q["link"]), raw(q["mcp_public"]), raw(q["once"]), raw(q["hello_payload"]),
+                                             raw(q["message"])),
+    "part_make": lambda q: part_make(raw(q["key"]), q["n"], q["flags"], raw(q["piece"])),
+    "parts_take": lambda q: parts_take(raw(q["key"]), q["max"], [(now, raw(message)) for now, message in q["arrivals"]]),
+    "release_make": lambda q: release_make(q["private"], q["panel"], q["pairing"], q["expiry"]),
+    "release_take": lambda q: release_take(q["public"], q["panel"], q["pairing"], q["now"], raw(q["message"])),
 }
 
 
 def answer(question):
+    from cryptography.exceptions import InvalidTag
     try:
         return hexed(ANSWERS[question["do"]](question))
-    except (ValueError, KeyError):
+    except (ValueError, KeyError, InvalidTag):
         return None
 
 
 # --- the vectors: made-up keys, codes and names, none of them in use anywhere
+
+def made_up(name):
+    return hashlib.sha256(f"lumilang-interfaces made-up key: {name}".encode()).digest()
+
 
 def scalar(name):
     return f"{int.from_bytes(hashlib.sha256(f'lumilang-interfaces made-up key: {name}'.encode()).digest(), 'big') % (P256_ORDER - 1) + 1:064x}"
@@ -319,88 +455,176 @@ def questions():
     add("another nonce of the panel gives another secret", "exchange", **{**run, "panel_nonce": "00" * 16})
     pairing = add("the pairing's id", "pairing_id", secret=secret)
     add("the digits both sides show", "check_digits", secret=secret)
+    link, mcp_link, other_link = made_up("link"), made_up("mcp link"), made_up("another link")
+    link_public, mcp_link_public = x25519_public(link), x25519_public(mcp_link)
+    nonces["link"] = b64(link_public)
     signature = sign(panel_key, bind_text(**nonces, public=panel_public))
     add("the panel's key signed this exchange", "bind", public=panel_public, signature=signature, **nonces)
     add("not another exchange", "bind", public=panel_public, signature=signature, **{**nonces, "server_nonce": "00" * 16})
+    add("not another link key", "bind", public=panel_public, signature=signature, **{**nonces, "link": b64(x25519_public(other_link))})
     add("not under another key", "bind", public=other_public, signature=signature, **nonces)
-    offer = {"v": 2, "pairing": pairing, "panel": panel, "mcp": mcp_public, "password": b64(hashlib.sha256(b"made-up password").digest()),
+    offer = {"v": 3, "pairing": pairing, "panel": panel, "mcp": b64(mcp_link_public), "password": b64(hashlib.sha256(b"made-up password").digest()),
              "label": "Ada Example", "trust": 604800}
     sealed = offer_seal(secret, json.dumps(offer, separators=(",", ":")))
     add("the service's offer", "offer_open", secret=secret, offer=sealed)
     add("a changed offer", "offer_open", secret=secret, offer=sealed[:-1] + ("0" if sealed[-1] != "0" else "1"))
+    add("the offer names this panel and this pairing", "offer_judge", secret=secret, panel=panel, offer=sealed)
+    for shows, change in (("an offer of version 2", {"v": 2}), ("an offer for another panel", {"panel": panel_id(other_public)}),
+                          ("an offer for another pairing", {"pairing": "00" * 16})):
+        add(shows, "offer_judge", secret=secret, panel=panel, offer=offer_seal(secret, json.dumps({**offer, **change}, separators=(",", ":"))))
     add("the panel's answer: allowed", "tag", secret=secret, label="mcp-answer", text=f"allow.{NOW + 604800}.-.-")
     add("the panel's answer: allowed, and another account left", "tag", secret=secret, label="mcp-answer",
-        text=f"allow.{NOW + 604800}.{panel_id(mcp_public)}.{hashlib.sha256(b'a release frame').hexdigest()}")
+        text=f"allow.{NOW + 604800}.{panel_id(mcp_public)}.{hashlib.sha256(b'a release').hexdigest()}")
     add("the panel's answer: refused", "tag", secret=secret, label="mcp-answer", text="refuse.0.-.-")
     add("the service bound the key", "tag", secret=secret, label="mcp-bound", text="ok")
-    add("the panel's key and signature, bound to the code", "tag", secret=secret, label="mcp-share", text=panel_public + "." + signature)
+    add("the panel's key and signature, bound to the code", "tag", secret=secret, label="mcp-share", text=".".join((panel_public, b64(link_public), signature)))
 
-    ends = {"panel": panel, "pairing": pairing}
-    panel_once, mcp_once = scalar("panel, one connection"), scalar("mcp, one connection")
-    text = lambda value: json.dumps(value, separators=(",", ":"))   # noqa: E731
-    hello = frame_make(panel_key, "up", **ends, session="", sequence=0, expiry=NOW + 60, kind="hello",
-                       payload=text({"v": 2, "r": "0123456789abcdef0123456789abcdef", "e": public_text(private_key(panel_once)), "max": 32768}))
-    welcome = frame_make(mcp_key, "dn", **ends, session="", sequence=0, expiry=NOW + 60, kind="welcome",
-                         payload=text({"v": 2, "hello": hashlib.sha256(hello).hexdigest(), "r": "fedcba9876543210fedcba9876543210",
-                                       "e": public_text(private_key(mcp_once))}))
-    take_up = {"public": panel_public, "direction": "up", **ends, "now": NOW}
-    take_dn = {"public": mcp_public, "direction": "dn", **ends, "now": NOW}
-    add("the panel's hello", "frame_take", **take_up, session="", last=0, frame=hello)
-    add("the service's welcome", "frame_take", **take_dn, session="", last=0, frame=welcome)
-    session = add("the connection both now name", "session_id", hello=hello, welcome=welcome)
-    key = add("the key for what the panel sends, as the panel makes it", "up_key", private=panel_once, public=public_text(private_key(mcp_once)), session=session)
-    add("and as the service makes it", "up_key", private=mcp_once, public=public_text(private_key(panel_once)), session=session)
-
-    down = {**ends, "session": session, "expiry": NOW + 60}
-    screen = frame_make(mcp_key, "dn", **down, sequence=1, kind="screen",
-                        payload='{"agent":"5f3c2b1a99887766554433221100aabb","ai":"Made-up AI","design":"Greeting"}\n{"type":"label","text":"Gr\u00fcezi. 21.5"}')
-    here = {**take_dn, "session": session, "last": 0}
-    add("a screen", "frame_take", **here, frame=screen)
-    add("the same again", "frame_take", **{**here, "last": 1}, frame=screen)
-    add("on a later connection", "frame_take", **{**here, "session": "00" * 32}, frame=screen)
-    add("on another panel", "frame_take", **{**here, "panel": panel_id(other_public)}, frame=screen)
-    add("under another pairing", "frame_take", **{**here, "pairing": "00" * 16}, frame=screen)
-    add("sent back up", "frame_take", **{**here, "direction": "up"}, frame=screen)
-    add("past its expiry", "frame_take", **{**here, "now": NOW + 61}, frame=screen)
-    add("changed by one bit in the payload", "frame_take", **here, frame=flip(screen, len(screen) - 4))
-    add("changed by one bit in the signature", "frame_take", **here, frame=flip(screen, 10))
-    add("another sequence number", "frame_take", **here, frame=screen.replace(b".1.", b".2.", 1))
-    add("another kind", "frame_take", **here, frame=screen.replace(b".screen.", b".state.", 1))
-    add("a key the panel does not trust", "frame_take", **here,
-        frame=frame_make(other_key, "dn", **down, sequence=1, kind="screen", payload="{}"))
-    add("a kind only a connection may carry, sent without one", "frame_take", **{**here, "session": ""},
-        frame=frame_make(mcp_key, "dn", **{**down, "session": ""}, sequence=0, kind="screen", payload="{}"))
-    add("a kind this version does not know, sent without a connection", "frame_take", **{**here, "session": ""},
-        frame=frame_make(mcp_key, "dn", **{**down, "session": ""}, sequence=0, kind="newer", payload="{}"))
-    add("a hello inside a connection", "frame_take", **take_up, session=session, last=0,
-        frame=frame_make(panel_key, "up", **down, sequence=1, kind="hello", payload="{}"))
-    add("a signature valid for longer than a frame may be", "frame_take", **here,
-        frame=frame_make(mcp_key, "dn", **{**down, "expiry": NOW + 4000}, sequence=2, kind="clear", payload="{}"))
-    add("a kind this version does not know is still a good frame, answered unknown_kind", "frame_take", **here,
-        frame=frame_make(mcp_key, "dn", **down, sequence=3, kind="newer", payload="{}"))
-    add("an unsigned message", "frame_take", **here, frame=b'{"type":"label"}')
-    add("a message that ends an approval", "frame_take", **here,
-        frame=frame_make(mcp_key, "dn", **down, sequence=6, kind="end-approval", payload='{"agent":"5f3c2b1a99887766554433221100aabb"}'))
-    add("a request beyond screens is a good frame, answered unknown_kind", "frame_take", **here,
-        frame=frame_make(mcp_key, "dn", **down, sequence=4, kind="tool", payload='{"tool":"panel_net_ping","args":{"host":"192.0.2.7"}}'))
-    add("a release, good for 30 days", "frame_take", **take_up, session="", last=0,
-        frame=frame_make(panel_key, "up", **ends, session="", sequence=0, expiry=NOW + 2592000, kind="release", payload="{}"))
-
-    tap = frame_make(panel_key, "up", **down, sequence=1, kind="input", payload='{"agent":"5f3c2b1a99887766554433221100aabb","design":"' + "ab" * 32 + '","id":"ok","event":"tap"}')
-    opening = {"key": key, **ends, "session": session}
-    sealed_tap = up_seal(key, **ends, session=session, sequence=1, frame=tap)
-    add("a tap, sealed", "up_seal", **opening, sequence=1, frame=tap)
-    add("opened by the service", "up_open", **opening, last=0, sealed=sealed_tap)
-    add("and the frame inside", "frame_take", **take_up, session=session, last=0, frame=tap)
-    add("sealed: the same again", "up_open", **opening, last=1, sealed=sealed_tap)
-    add("sealed: moved to another place", "up_open", **opening, last=0, sealed=sealed_tap.replace(b"e.1.", b"e.2.", 1))
-    add("sealed: another panel", "up_open", **{**opening, "panel": panel_id(other_public)}, last=0, sealed=sealed_tap)
-    add("sealed: changed by one bit", "up_open", **opening, last=0, sealed=flip(sealed_tap, len(sealed_tap) - 1))
-    add("sealed: another number inside than outside", "up_open", **opening, last=0,
-        sealed=up_seal(key, **ends, session=session, sequence=5, frame=tap))
-    make = {"direction": "up", **down, "sequence": 7, "kind": "answer", "payload": '{"re":4,"ok":false,"why":"declined"}'}
-    add("a refusal the program signs itself; any signature that verifies is right", "frame_make", private=panel_key, **make)
+    published(add)
+    session_questions(add, panel, pairing, link, mcp_link, other_link)
+    release = release_make(panel_key, panel, pairing, NOW + 2592000)
+    leave = {"public": panel_public, "panel": panel, "pairing": pairing, "now": NOW, "message": release}
+    add("a release, good for 30 days; any signature that verifies is right", "release_make", private=panel_key, panel=panel, pairing=pairing, expiry=NOW + 2592000)
+    add("the release", "release_take", **leave)
+    add("a release after its end", "release_take", **{**leave, "now": NOW + 2592031})
+    add("a release valid for longer than one may be", "release_take", **{**leave, "now": NOW - 31})
+    add("a release of another pairing", "release_take", **{**leave, "pairing": "00" * 16})
+    add("a release of another panel", "release_take", **{**leave, "panel": panel_id(other_public)})
+    add("a release under another key", "release_take", **{**leave, "public": other_public})
+    add("a release with another end", "release_take", **{**leave, "message": release[:-1] + (b"1" if release[-1:] != b"1" else b"2")})
     return ask
+
+
+def published(add):
+    """The vectors other projects publish for this very exchange, both ends, and their first message each way after it."""
+    for source, v in json.loads(KK_VECTORS.read_text())["vectors"].items():
+        sent = v["messages"]
+        ends = {"prologue": v["init_prologue"]}
+        panel = {**ends, "link": v["init_static"], "mcp_public": v["init_remote_static"], "once": v["init_ephemeral"]}
+        service = {**ends, "mcp": v["resp_static"], "link_public": v["resp_remote_static"]}
+        first = add(f"{source}: the first message", "hello_make", **panel, payload=sent[0]["payload"])
+        add(f"{source}: read", "hello_take", **service, noise=sent[0]["ciphertext"])
+        keys = add(f"{source}: the second message and both keys", "welcome_make", **service, once=v["resp_ephemeral"], hello=sent[0]["ciphertext"],
+                   payload=sent[1]["payload"])
+        add(f"{source}: read, with the same keys", "welcome_take", **panel, hello_payload=sent[0]["payload"], noise=sent[1]["ciphertext"])
+        given = [first, keys["noise"]]
+        for at, message in enumerate(sent[2:]):
+            cipher, nonce = aead(raw(keys["down" if at % 2 else "up"]), at // 2)
+            given.append(cipher.encrypt(nonce, raw(message["payload"]), b"").hex())
+        if given != [message["ciphertext"] for message in sent]:
+            raise SystemExit(f"mcppanel: the exchange differs from {source}'s published vectors")
+
+
+def zero_hello(prologue, link, mcp_public, payload):
+    """What somebody without any key can seal when a program takes an all-zero key and goes on: only `ss` needs one, given here."""
+    state = Handshake(prologue, x25519_public(link), mcp_public)
+    state.mix_hash(bytes(32))
+    state.ck, state.k = hkdf(state.ck, bytes(32))
+    state.mix_key(link, mcp_public)
+    return bytes(32) + state.seal(payload)
+
+
+def zero_welcome(prologue, link, mcp_public, once, hello_payload):
+    _, state = hello_make(prologue, link, mcp_public, once, hello_payload)
+    state.mix_hash(bytes(32))
+    for _ in ("ee", "se"):
+        state.ck, state.k = hkdf(state.ck, bytes(32))
+    state.n = 0
+    return bytes(32) + state.seal(b"{}")
+
+
+def empty_part(key, n):
+    cipher, nonce = aead(key, n)
+    return PART + n.to_bytes(8, "big") + cipher.encrypt(nonce, b"", b"")
+
+
+def session_questions(add, panel, pairing, link, mcp, other):
+    text = lambda value: json.dumps(value, separators=(",", ":")).encode()   # noqa: E731
+    prologue = raw(add("what both ends know before a session", "prologue", service="mcp.example.org", panel=panel, pairing=pairing))
+    link_public, mcp_public = x25519_public(link), x25519_public(mcp)
+    once, mcp_once = made_up("link, one session"), made_up("mcp, one session")
+    said = text({"at": NOW, "max": 32768})
+    ours, theirs = {"prologue": prologue, "link": link, "mcp_public": mcp_public, "once": once}, {"prologue": prologue, "mcp": mcp, "link_public": link_public}
+    hello = raw(add("the panel's hello", "hello_make", **ours, payload=said))
+    judge = {**theirs, "now": NOW, "message": HELLO + hello}
+    add("the hello, in time", "hello_judge", **judge)
+    add("a hello 90 seconds old", "hello_judge", **{**judge, "now": NOW + 90})
+    add("a hello 91 seconds old", "hello_judge", **{**judge, "now": NOW + 91})
+    add("a hello 31 seconds ahead", "hello_judge", **{**judge, "now": NOW - 31})
+    add("a hello of another version", "hello_judge", **{**judge, "message": b"\x02" + (HELLO + hello)[1:]})
+    add("a hello changed by one bit", "hello_judge", **{**judge, "message": HELLO + flip(hello, 40)})
+    add("a hello under another pairing", "hello_judge", **{**judge, "prologue": prologue_text("mcp.example.org", panel, "00" * 16)})
+    add("a hello from another link key", "hello_judge", **{**judge, "link_public": x25519_public(other)})
+    add("a hello 30 seconds ahead", "hello_judge", **{**judge, "now": NOW - 30})
+    for shows, payload in (("a time that is text", {"at": "x", "max": 32768}), ("a time that is true", {"at": True, "max": 32768}),
+                           ("no largest message", {"at": NOW}), ("a largest message of 0", {"at": NOW, "max": 0}), ("a list", [NOW, 32768])):
+        add(f"a hello with {shows}", "hello_judge", **{**judge, "message": HELLO + hello_make(prologue, link, mcp_public, once, text(payload))[0]})
+    for length in (0, 1, 2, 33, 34, 49):
+        add(f"a hello cut to {length} bytes", "hello_judge", **{**judge, "message": (HELLO + hello)[:length]})
+    add("a hello whose key is all zeros, sealed for what that gives", "hello_judge", **{**judge, "message": HELLO + zero_hello(prologue, link, mcp_public, said)})
+    made = add("the service's welcome and both keys", "welcome_make", **theirs, once=mcp_once, hello=hello, payload=b"{}")
+    take = {**ours, "hello_payload": said, "noise": raw(made["noise"])}
+    add("the welcome, and the same keys on the panel", "welcome_take", **take)
+    add("a welcome to another hello", "welcome_take", **{**take, "once": made_up("another once")})
+    add("a welcome changed by one bit", "welcome_take", **{**take, "noise": flip(raw(made["noise"]), 40)})
+    add("a welcome from another MCP key", "welcome_take", **{**take, "mcp_public": x25519_public(other)})
+    add("a welcome that says no", "welcome_make", **theirs, once=mcp_once, hello=hello, payload=text({"no": "clock"}))
+
+    answer_in = {**ours, "hello_payload": said}
+    add("the panel takes the welcome", "welcome_judge", **answer_in, message=WELCOME + raw(made["noise"]))
+    for shows, payload in (("says no", {"no": "clock"}), ("says no for a reason this version does not know", {"no": "newer"}), ("holds a list", [])):
+        add(f"a welcome that {shows}, judged", "welcome_judge", **answer_in,
+            message=WELCOME + raw(welcome_make(prologue, mcp, link_public, mcp_once, hello, text(payload))["noise"]))
+    for length in (0, 1, 2, 33, 34, 49):
+        add(f"a welcome cut to {length} bytes", "welcome_judge", **answer_in, message=(WELCOME + raw(made["noise"]))[:length])
+    add("a welcome whose key is all zeros, sealed for what that gives", "welcome_judge", **answer_in,
+        message=WELCOME + zero_welcome(prologue, link, mcp_public, once, said))
+
+    down, up = raw(made["down"]), raw(made["up"])
+    screen = '{"agent":"5f3c2b1a99887766554433221100aabb","ai":"Made-up AI","design":"Greeting"}\n{"type":"label","text":"Gr\u00fcezi. 21.5"}'
+
+    def parts(n, kind, payload, piece=4096, expiry=NOW + 60, key=down):
+        return message_parts(key, n, piece, expiry, kind, payload)
+
+    def taken(shows, messages, key=down, most=32768):
+        rows = [[message[0], message[1].hex()] if isinstance(message, tuple) else [NOW, message.hex()] for message in messages]
+        add(shows, "parts_take", key=key, max=most, arrivals=rows)
+
+    whole, three = parts(0, "screen", screen), parts(4, "screen", screen, 60)
+    clear = f"{NOW + 60}.clear.{{}}".encode()
+    add("the first part of a session", "part_make", key=down, n=0, flags=3, piece=f"{NOW + 60}.screen.{screen}".encode())
+    taken("a screen in one part", whole)
+    taken("a screen in three parts, its number the first part's", three)
+    for length in (0, 1, 2, 9, 10, 25, 26):
+        taken(f"a part cut to {length} bytes, and then a whole one", [whole[0][:length]] + parts(1, "clear", "{}"))
+    taken("a part with nothing in it, not even its first byte", [empty_part(down, 0)] + parts(1, "clear", "{}"))
+    taken("a payload that is no UTF-8, between two others", parts(0, "clear", "{}") + [part_make(down, 1, 3, f"{NOW + 60}.clear.".encode() + b"\xff\xfe")]
+          + parts(2, "clear", "{}"))
+    taken("a forged part between two good ones", [three[0], flip(three[1], 30), three[1], three[2]])
+    taken("a number above the highest as the first one", [part_make(down, NUMBER_MAX + 6, 3, clear)] + parts(1, "clear", "{}"))
+    size = sum(len(part) - 10 - 1 - 16 for part in three)
+    taken("exactly as large as the panel takes", three, most=size)
+    taken("one byte larger than the panel takes", three, most=size - 1)
+    taken("valid for as long as a message may be", parts(0, "clear", "{}", expiry=NOW + 330))
+    taken("the same part twice", whole + whole)
+    taken("a part that was held back until a later one came", three[:1] + parts(9, "clear", "{}") + three[1:])
+    taken("the middle part is missing", three[:1] + three[2:])
+    taken("two parts in the wrong order", [three[1], three[0], three[2]])
+    taken("a new message begins in the middle of another", three[:2] + parts(6, "clear", "{}") + parts(7, "clear", "{}"))
+    taken("a part that is no first one", three[1:])
+    taken("a flag no part may have", [part_make(down, 0, 7, clear)] + parts(1, "clear", "{}"))
+    taken("the first part lacks the kind", parts(0, "screen", screen, 12))
+    taken("larger than the panel takes, and then a small one", three + parts(8, "clear", "{}"), most=100)
+    taken("the last part held back past the end", three[:2] + [(NOW + 91, three[2])])
+    taken("the last part 30 seconds after the end, which clocks may differ", three[:2] + [(NOW + 90, three[2])])
+    taken("valid for longer than a message may be", parts(0, "clear", "{}", expiry=NOW + 331))
+    taken("changed by one bit, and then the right one", [flip(whole[0], 40), whole[0]])
+    taken("another number on it", [whole[0][:9] + b"\x01" + whole[0][10:]])
+    taken("sent back to its sender", whole, key=up)
+    taken("the highest number, and one above it", [part_make(down, NUMBER_MAX, 3, clear), part_make(down, NUMBER_MAX + 1, 3, clear)])
+    taken("a gap between two messages is fine", whole + parts(7, "heard", "{}"))
+    taken("a kind this version does not know is a good message, answered unknown_kind", parts(0, "tool", '{"tool":"panel_net_ping"}'))
+    taken("a tap", parts(0, "input", '{"agent":"5f3c2b1a99887766554433221100aabb","design":"' + "ab" * 32 + '","id":"ok","event":"tap"}', key=up), key=up)
+    taken("a message of version 2, and a call", [b"e.1." + whole[0], CALL])
 
 
 def cases():
@@ -416,12 +640,10 @@ def document(rows):
 
 
 def right(row, given):
-    """frame_make's signature may be any that verifies; every other answer has one value."""
-    if row["do"] != "frame_make" or not isinstance(given, str):
+    """release_make's signature may be any that verifies; every other answer has one value."""
+    if row["do"] != "release_make" or not isinstance(given, str):
         return given == row["out"]
-    public = public_text(private_key(row["private"]))
-    taken = frame_take(public, row["direction"], row["panel"], row["pairing"], row["session"], 0, row["expiry"] - 60, bytes.fromhex(given))
-    return taken == {"sequence": row["sequence"], "kind": row["kind"], "payload": row["payload"]}
+    return release_take(public_text(private_key(row["private"])), row["panel"], row["pairing"], row["expiry"] - 60, bytes.fromhex(given))
 
 
 def check(command):
