@@ -1,5 +1,5 @@
 {
- "about": "Noise_KK_25519_AESGCM_SHA256 as two other projects publish it, unchanged but for members that are empty here: the vector files of github.com/centromere/cacophony at 8ee9d41e and github.com/mcginty/snow at b202ffcf. tools/mcppanel.py reads it. Every key is a test key.",
+ "about": "Noise_KK_25519_AESGCM_SHA256 as two other projects publish it, unchanged but for members that are empty here: the vector files of github.com/centromere/cacophony at 8ee9d41e and github.com/mcginty/snow at b202ffcf. tools/mcppanel.py reads it. Every key is a test key. Their licences: noise-kk.LICENSES.txt.",
  "vectors": {
   "cacophony": {
    "init_prologue": "4a6f686e2047616c74",
