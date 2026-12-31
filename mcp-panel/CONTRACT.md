@@ -320,11 +320,13 @@ Pairing lets an agent **ask** to show a design; it shows none by itself. The ans
 - What a panel sends is untrusted: the service takes only the fields above, at their types and lengths, and marks them to the agent as data.
 
 ### What a design may hold
-`design` in `values.json` lists it, and what the list does not name is refused with `document`. The service judges the text it is about to send, and the
+`design` in `values.json` lists it, and a document member, element, action, picture source or verb the list does not name is refused with `document`. Which other members an element has is the format's; the panel refuses one it does not know, and one
+  added to the format is judged before a service takes it. The service judges the text it is about to send, and the
 panel judges the text it was sent: neither relies on the other. Without Home Assistant nobody else looks.
 
-- **Members of the document**: `top`. So no `script`, and no `shared`, which other parties would write to.
-- **Elements**: `kinds`, by `type`, wherever they stand: in rows, parts, overlays and drawings too. An `input` takes `input_kinds`; a design never asks for a password or a PIN.
+- **Members of the document**: `top`. So no `script`; no `shared`, which other parties would write to; no `on`, whose swipes would take the place of the
+  panel's own way back and home; no `components`: parts are written out before sending. `members_refused` stand nowhere.
+- **Elements**: `kinds`, by `type`, wherever they stand: in rows, overlays and drawings too. An `input` takes `input_kinds`; a design never asks for a password or a PIN.
 - **Actions**: `actions`. `emit` reaches the service only; `set` writes the design's own state. Beside them an action may carry a movement, `action_looks`. No `nav`, and no `emit` whose
   name is or starts with one of `verbs_refused`, under which a panel's own pages move; a name put together from values begins with a fixed part and a dot (`pick.{.key}`).
 - **A picture** is an icon's name (`icon_name`), a choice between names that all stand in the document, or pixels inline as `data`. No link, no content hash, and **no value**:
@@ -334,7 +336,8 @@ panel judges the text it was sent: neither relies on the other. Without Home Ass
 - The panel draws it with the loader off, so a source this list missed still loads nothing.
 - A yes is for the document. Its `state` comes from the AI without a question, at first and as long as the design is shown: every text, number, colour, size and place it binds, the rows of its
   lists, and which of its own parts and icons are seen. It adds no part, picture or action.
-- When a sign-in is over, the service sends `clear` after `end-approval`, so that a design shown once goes too.
+- When a sign-in is over, the service sends `clear` after `end-approval`, and both again until the panel has answered, so that a design shown once goes too. Either
+  message also drops a question about a design of that connection, which is answered `declined`: no later press shows it.
 
 ## 5. The end, and more time
 

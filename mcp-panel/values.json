@@ -71,12 +71,13 @@
     "handshake_frame_max": 1024
   },
   "design": {
-    "top": ["_", "lumilang", "id", "classes", "components", "icons", "globals", "root", "layers", "on", "still"],
+    "top": ["_", "lumilang", "id", "classes", "icons", "globals", "root", "layers", "still"],
     "kinds": ["box", "row", "col", "spacer", "label", "button", "arc", "bar", "slider", "toggle", "scale", "line", "polygon", "image", "repeat", "shapes", "input", "path", "cuboid", "prism", "extrusion", "face", "polyline"],
     "input_kinds": ["text", "number", "select", "segmented", "multiselect"],
     "actions": ["emit", "set"],
     "action_looks": ["$", "expr", "direction", "debounce", "throttle", "duration", "timing-function", "repeat", "alternate", "arc-color", "background-color", "background-opacity", "border-color", "border-radius", "color", "opacity", "rotate", "scale", "tint", "track-color"],
     "verbs_refused": ["nav.", "sys.", "home", "exit", "quit"],
+    "members_refused": ["nav", "script", "provider", "touch-action"],
     "globals": ["g.time."],
     "icon_name": "^(mdi:)?[A-Za-z0-9_-]{1,64}$"
   },
