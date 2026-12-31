@@ -1,6 +1,12 @@
 {
 "about": "mcp-panel/CONTRACT.md, \"What a design may hold\": documents both sides judge alike. ok: a design may be sent and shown; else it is refused with `document`. The first rows are written by hand, the rest drawn at random. Every address and name is made up.",
 "cases": [
+{"ok": false, "document": {"lumilang": 5, "id": "d", "root": {"type": "box", "children": [{"type": "input", "kind": "{g.wifi.ssid}"}]}}},
+{"ok": false, "document": {"lumilang": 5, "id": "d", "root": {"type": "box", "children": [{"type": "box", "kind": "{g.wifi.ssid}"}]}}},
+{"ok": false, "document": {"lumilang": 5, "id": "d", "root": {"type": "box", "children": [{"type": "label"}]}, "classes": [{"src": "http://192.0.2.1/x"}]}},
+{"ok": false, "document": {"lumilang": 5, "id": "d", "root": {"type": "box", "children": [{"type": "label"}]}, "classes": [{"nav": "home"}]}},
+{"ok": false, "document": {"lumilang": 5, "id": "d", "root": {"type": "box", "children": [{"type": "button", "on": {"tap": {"set": [{"nav": "home"}]}}}]}}},
+{"ok": true, "document": {"lumilang": 5, "id": "d", "root": {"type": "box", "children": [{"type": "button", "on": {"tap": {"set": {"nav": "home"}}}}]}}},
 {"ok": true, "document": {"lumilang": 5, "id": "d", "root": {"type": "box", "children": [{"type": "image", "src": "mdi:lamp"}]}}},
 {"ok": true, "document": {"lumilang": 5, "id": "d", "root": {"type": "box", "children": [{"type": "image", "src": "play"}]}}},
 {"ok": true, "document": {"lumilang": 5, "id": "d", "root": {"type": "box", "children": [{"type": "image", "src": "{on ? 'mdi:lamp' : 'mdi:lamp-off'}"}]}}},
