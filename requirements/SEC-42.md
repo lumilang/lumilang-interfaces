@@ -7,7 +7,7 @@ The pairing server is public. Accounts cost nothing, so an attacker can have man
 ## accepts
 
 - wrong codes are limited per account, per network address and in total, and a limit reached by one account or address does not lock out another (test with 10,000 guesses from 1,000 accounts)
-- proposed: wrong codes: 5 per account, and 20 per IPv4 address, per IPv6 /64 and per /48 in 10 minutes; 600 a minute in total (test)
+- proposed: wrong codes: 5 per account in 10 minutes, and for codes typed on the website 20 per IPv4 address, per IPv6 /64 and per /48; an AI app's servers are shared, so they count per account only; 600 a minute in total (test)
 - connections are limited per address, per address block, per panel and in total (test)
 - proposed: places are kept for panels already paired (test)
 - proposed: a paired panel still connects in under 2 seconds while one address holds 1,000 connections (test)

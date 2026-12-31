@@ -73,11 +73,13 @@ agent or the person who typed them, and neither logs nor stores them.
 
 There are 10,000 names, so nobody may gather them. A connection holds two at most and gets a new one no sooner than `code_new_every_s` after the last; one
 address gets `windows_per_address` and one network `windows_per_network` in `windows_count_s`, counted over connections, so reconnecting starts nothing
-anew. Above `windows_max` names in use, each new one takes the oldest name of the IPv4 /16 or IPv6 /32 that holds the most.
+anew. Above `windows_max` names in use, each new one takes a name of the IPv4 /16 or IPv6 /32 that holds the most: the
+oldest one there, in IPv6 of the /48 that holds most of it, and never one with an exchange running. The panel that loses it gets `end` with `expired`.
 
 ### Messages
 JSON, at most `pairing_message_max` bytes, on the guest's two topics. `t` names the message, `n` the panel's nonce for
-the window. A window has one exchange at a time: while one runs the service sends no other `begin`, and tells whoever typed the code `limited`.
+the window. A window has one exchange at a time: while one runs the service sends no other `begin`. A second try waits for it to end and
+then runs, or reads `code_wrong` when the wait of a normal answer is over, so it neither ends the first nor learns that the name is live.
 
 | # | From | Message |
 |---|---|---|
@@ -115,7 +117,8 @@ over a text is `HMAC-SHA256(HMAC-SHA256(secret, L), text)`, compared in constant
 line feeds. It is the fresh proof of the key that SEC-11 asks for before a key joins an account.
 
 The offer's text is `{"v":2,"pairing","panel","mcp","password","label","trust"}`: the pairing id, the panel id, the MCP key, the panel's
-password for the entry (32 random bytes), the account's display name to show and the length of trust. It names no address: the panel stays on the one in
+password for the entry (32 random bytes), the account's display name to show (cleaned and cut as `ai` is, section 4) and the length of trust. Whoever
+holds a panel whose code somebody was talked into typing sees that name; it is the only thing of the account a panel gets before Allow. It names no address: the panel stays on the one in
 its firmware. The pairing id is the first 32 hex of `HMAC-SHA256(secret, "mcp-pairing")`.
 
 **Check digits.** The first 8 bytes of `HMAC-SHA256(secret, "mcp-check")` as a big-endian number, modulo 10,000, in four digits. The panel shows them on the Allow
@@ -152,7 +155,7 @@ when tag and `sig` verify and both name it.
 
 ### Limits
 As in `values.json`, counted by the service for the agent's tool and the website together. A refusal by the person on
-the panel is no wrong code. The total counts only tries that reached a live window, and past it only accounts with a wrong try of their own in that time are refused, so that nobody can use it up for others. A window's name being unknown, taken back or wrong all read `code_wrong`, so nobody learns which names are live.
+the panel is no wrong code. The total counts only tries that reached a live window, and past it only accounts with a wrong try of their own in that time are refused, so that nobody can use it up for others. An address and its network count only for codes typed on the website. A try through an AI app comes from that app's servers, which many people share, so it counts for the account and in the total only. A window's name being unknown, taken back or wrong all read `code_wrong`, so nobody learns which names are live.
 
 ## 3. Connecting
 
@@ -269,9 +272,10 @@ Pairing lets an agent **ask** to show a design; it shows none by itself. The ans
 - **Undo** is on the band as long as the design is shown, however it got there. It removes the design at once, puts back the one before where
   the panel has the memory to hold it, else the panel's home screen, and sends `undone`. One design is held, so a second Undo leads to the home screen. Under an
   approval "End now" stands beside it, since the design before may be of the same AI.
-- After `declined`, `timed_out` or `undone` every `screen` is answered `busy` for `design_ask_gap_s`, under an approval too, and each further one in a row doubles that time.
-  After `design_asks_in_a_row` without a yes the panel asks nothing more until the person opens its AI page. A `replaced` question goes on with the time of the first.
-- A panel takes `screens_per_minute` and `states_per_second` and answers `busy` above that; the service holds each connection to the same. Presses on the band, the AI page and
+- After `declined`, `timed_out` or `undone` every `screen` is answered `busy` for `design_ask_gap_s`, and each further one in a row doubles that time.
+  After `design_asks_in_a_row` without a yes the panel asks nothing more until the person opens its AI page. A `replaced` question goes on with the time of the first. These count
+  over all connections, for questions. The designs of the connection with a running approval are held up by an `undone` of its own alone, so no other connection can silence it.
+- A panel takes `screens_per_minute` and `states_per_second` of each connection, and twice that of all together, and answers `busy` above it; the service holds the same limits. Presses on the band, the AI page and
   Settings are handled before any message (SEC-46).
 
 **An approval** is what "Always show for" gives. While it runs, a `screen` of that connection is drawn without a question.
@@ -279,14 +283,16 @@ Pairing lets an agent **ask** to show a design; it shows none by itself. The ans
 - Its end is fixed at the press: the time chosen, but never later than the access ends as it stands then (section 5). The page shows that date before the press. A later renewal of the access does not move it.
 - It ends at the earliest of: that time, the end of the access, "End now" on the panel, `end-approval`, Off, Unpair, and a new pairing with the same or
   another account. `agent` stays the same while a sign-in's tokens are refreshed; an AI that signs in again has another. The service then stops serving the old connection of that
-  AI app and sends `end-approval` for it, as it does when the person signs the AI out or removes it.
+  AI app, which is one with the same registered client or the same name, in doubt the same, and sends `end-approval` for it, as it does when the person signs the AI out or removes it.
 - **What it showed ends with it.** Once an approval has ended, for whatever reason, a design drawn under it takes no more `state` and sends no `input`. "End now", `end-approval`
-  and Off remove it from the glass; at its own end it stays, still, and the band says that the approval has ended.
+  and Off remove it from the glass, and the panel forgets a design held for Undo that was drawn under it; at its own end it stays, still, and the band says that the approval has ended.
 - The service stops designs of that connection the moment the person ends the approval on the account page, whether the panel is connected or not. It keeps the `end-approval`
   until the panel's `status` no longer names the approval, sends it before anything else in each new session, and the page says that the panel has not heard it yet.
 - Its end is a time on the clock, and beside it the powered hours are counted down in storage: each hour is taken off **before** it is used, so a restart costs up to
-  an hour and never gives one. The panel also stores the latest time it has seen, with each of these writes; while its clock is behind that by more than
-  `clock_tolerance_s`, or has no network time, no approval counts. So neither a clock set back, a restart, a power cut nor all of them together lengthen it.
+  an hour and never gives one. Beside each approval the panel stores the latest time it has seen since the press, with each of these writes. It moves that
+  time on only when a good frame's expiry agrees with the clock (section 3, rule 5), so one false network time locks nothing for good, and it starts anew at the next press. While the clock is
+  behind it by more than `clock_tolerance_s`, or there is no network time, no approval counts. So neither a clock set back, a restart, a power cut nor all of them together lengthen
+  it, as long as the service is honest about the time: days without power are counted by the clock alone, and a clock set back far fails rule 5.
 - Nothing extends it: not use, a newer design, a renewal of the access or any message. More time takes a new answer to a new question, after it has ended.
 - While it runs the panel says so in its Settings and on its AI page, with the AI's name, the end and "End now"; Settings can be reached from every agent screen.
   The account page shows it and can end it. It cannot give one.
@@ -311,7 +317,7 @@ Pairing lets an agent **ask** to show a design; it shows none by itself. The ans
 ## 5. The end, and more time
 
 **Only the panel moves the end.** It holds `until` itself and also counts the hours it was powered, each taken off in storage before it is used, and the latest
-time it has seen, as for an approval (section 4); whichever runs out first ends the trust. The service takes the end from `status` and never beyond now + `trust_s`. It has no message that extends anything.
+time it has seen since the pairing, as for an approval (section 4); whichever runs out first ends the trust. The service takes the end from `status` and never beyond now + `trust_s`. It has no message that extends anything.
 
 - **Renewal.** In the last `renew_prompt_last_s` the panel asks its person, and its AI page offers it at any time while
   the trust lives. A hold sets `until` to now + `trust_s` for the MCP key it already holds, and the panel sends `status`.

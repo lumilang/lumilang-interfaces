@@ -14,7 +14,7 @@ A panel without a server of its own needs a public place to pair and to receive 
 - proposed: the panel learns the service key at pairing only if a root key built into the firmware has signed it; the root's private half is kept offline (host test with a key the root did not sign)
 - proposed: what the panel sends up is also encrypted for the service; screens sent down are signed, not encrypted (test)
 - the AI path never touches a home's own broker (test)
-- proposed: the server keeps the panel's id, public key, board, name and times; no code, and the name of a code's window for 10 minutes; screens and taps are not kept (review of the stored data)
+- proposed: the server keeps the panel's id, public key, board, name and times; no code, and the name of a code's window until a minute after it closed; screens and taps are not kept (review of the stored data)
 
 ## note
 

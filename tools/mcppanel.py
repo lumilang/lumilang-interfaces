@@ -386,7 +386,7 @@ def questions():
     add("a release, good for 30 days", "frame_take", **take_up, session="", last=0,
         frame=frame_make(panel_key, "up", **ends, session="", sequence=0, expiry=NOW + 2592000, kind="release", payload="{}"))
 
-    tap = frame_make(panel_key, "up", **down, sequence=1, kind="input", payload='{"id":"ok","event":"tap"}')
+    tap = frame_make(panel_key, "up", **down, sequence=1, kind="input", payload='{"agent":"5f3c2b1a99887766554433221100aabb","design":"' + "ab" * 32 + '","id":"ok","event":"tap"}')
     opening = {"key": key, **ends, "session": session}
     sealed_tap = up_seal(key, **ends, session=session, sequence=1, frame=tap)
     add("a tap, sealed", "up_seal", **opening, sequence=1, frame=tap)
