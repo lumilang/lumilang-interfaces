@@ -219,9 +219,10 @@ no permission that adds to it.
 
 | Kind | Payload |
 |---|---|
-| `screen` | `{"ai":<name>,"design":<name>}`, a line feed, then the LumiLang document itself. `ai` is what the AI app calls itself, `design` what the agent calls the design; each 1 to `shown_name_max` characters without control characters |
-| `state` | the state to merge into the agent screen that is shown |
-| `clear` | `{}` |
+| `screen` | `{"agent":<connection>,"ai":<name>,"design":<name>}`, a line feed, then the LumiLang document itself. `agent` is 32 hex by which the service names one AI connection: one sign-in of one AI app to one account, and never the same for two. `ai` is what the AI app calls itself, `design` what the agent calls the design; each 1 to `shown_name_max` characters without control characters |
+| `state` | `{"agent":<connection>,"state":{…}}`: the values to merge into the agent screen that is shown |
+| `clear` | `{"agent":<connection>}` |
+| `end-approval` | `{}`: the person ended the approval on the account page; there is no kind that gives, changes or lengthens one |
 | `ask-renew` | `{}`, see section 5 |
 | `remove` | `{}`, see section 5 |
 
@@ -229,43 +230,50 @@ From the panel, all signed with the panel key:
 
 | Kind | Payload |
 |---|---|
-| `status` | `{"until":<time>,"board":…,"fw":…,"width":…,"height":…}` first in every session and after every change |
+| `status` | `{"until":<time>,"board":…,"fw":…,"width":…,"height":…}` first in every session and after every change; while an approval runs also `"approval":{"agent":…,"until":<time>}` |
 | `asking` | `{"re":<sequence>}`: the person is asked about this `screen`; its `answer` follows |
 | `answer` | `{"re":<sequence>,"ok":true,"data":…}` or `{"re":…,"ok":false,"why":<reason>}` with `text` for a person |
-| `undone` | `{"re":<sequence>}`: the person took the design back within `undo_s` |
+| `undone` | `{"re":<sequence>}`: the person took the design back |
 | `input` | `{"id":<name>,"event":"tap"}` or `{"id":<name>,"event":"value","value":…}`, from an agent screen only. The name of a tap is what the document's `emit` gives; that of a value is the node's id, or its `emit` where it has none |
 | `off` | `{}`: the person switched AI off on the panel, see section 5 |
 
-### A person confirms every design
-Pairing lets an agent **ask** to show a design. It shows none by itself, and nobody can allow later designs in advance. `design_confirmed_on` in
-`values.json` names the place where the person says yes; it is `panel`, a proposal until decided. What holds for either place:
+### A person at the panel decides what is shown
+Pairing lets an agent **ask** to show a design; it shows none by itself. The answer is given on the panel's own glass and nowhere else (SEC-71).
 
-- A `screen` that passes the checks below is held, not drawn, and the panel sends `asking`. No answer within `design_ask_timeout_s` is a no.
-- A yes is for the one document asked about, by its SHA-256. A changed version asks again. The one exception is the document on the glass already: it is
-  `ok` at once and changes nothing. No list of confirmed designs is kept; after a restart the panel asks again.
-- One question at a time. A newer `screen` takes the place of the one asked about, which is answered `replaced`.
-- After `declined` or `timed_out` the next question waits `design_ask_gap_s`; a `screen` before that is answered `busy`. So an agent cannot wear a person down.
-- No tool of the agent, no script and no tap sent from afar confirms a design.
+- A `screen` that passes the checks below, and for which no approval runs, is held, not drawn, and the panel sends `asking`. The panel's own page names the
+  AI (`ai`), the design (`design`) and the account whose access it uses. The two names are shown as the AI's own words. It offers:
+  - **Show**: this design once. It has the focus on a panel without touch.
+  - **Always show for** `approval_days`: this design, and later ones of this AI connection, for that time.
+  - **Not now**: `declined`; the design is dropped and what was shown before stays.
+- Only a press made on the panel answers, and only one that began at least `prompt_deaf_ms` after the page appeared; "Always show for" takes a hold.
+  No website, tool, message, script or tap sent from afar answers.
+- `design_ask_timeout_s` without an answer is `timed_out`, and the design is dropped. Nothing dropped is shown later.
+- One question at a time. A newer `screen` takes the place of the one asked about, which is answered `replaced`; the page and its `prompt_deaf_ms` start
+  anew, so a press meant for one design never answers for another.
+- Show is for that one document, by its SHA-256. A changed version asks again. The document on the glass already is `ok` at once and changes nothing.
+- While the panel's own pages, another app in use or a touch in the last `quiet_before_ask_s` has the glass, a question waits; its time starts when it
+  shows. A design under an approval waits the same way, for at most `design_ask_timeout_s`.
+- Taps and values within `prompt_deaf_ms` after a design appeared are not sent: they were meant for what was there before.
+- **Undo** is on the band as long as the design is shown, however it got there. It removes the design at once, puts back the one before where
+  the panel has the memory to hold it, else the panel's home screen, and sends `undone`.
+- After `declined`, `timed_out` or `undone` a `screen` is answered `busy` for `design_ask_gap_s`, under an approval too. So an agent cannot wear a person
+  down, and a design taken back does not return at once.
 
-With `panel`:
-
-- The panel's own page asks: which AI (`ai`), which design (`design`), and which account's access it uses. The two names are shown as the AI's own words. The
-  answers are Show and Not now.
-- Only a press made on the panel answers, and only one that began at least `prompt_deaf_ms` after the page appeared. A newer `screen` starts the page and
-  that time anew: a press meant for one design never confirms another.
-- Show draws the design and answers `ok`. Not now answers `declined` and drops it; what was shown before stays.
-- **Undo.** For `undo_s` after Show the band offers Undo. Until it ends taps and values on the design are not sent.
-  Undo removes the design at once, puts back what was shown before where the panel has the memory to hold it, else its AI page, and sends
-  `undone` with `re`; the service tells the agent that the person took it back. The next question waits as after `declined`.
-- While the panel's own pages, another app in use or a touch in the last `quiet_before_ask_s` has the glass, the question waits; its time starts when it shows.
-
-With `account`, the page at `lumilang.ai/account/panels/` would ask in the panel's place, of the signed-in person alone, and the panel would draw only after
-the service's signed word for that SHA-256. That word has no kind here yet, so a panel built to this version draws nothing without a press on it.
+**An approval** is what "Always show for" gives. While it runs, a `screen` of that connection is drawn without a question.
+- The panel alone gives it, holds it and judges it. It is bound to the pairing id and to `agent`; one is kept, and a newer one takes its place.
+- It ends at the earliest of: its own time, the end of the access (section 5), "End now" on the panel, `end-approval`, Off, Unpair, and a new pairing with the same or
+  another account. An AI that signs in again has another `agent`, so it is asked about again.
+- Its end is a time on the clock, and beside it the hours the panel was powered are counted down in storage, at most once an hour; whichever runs out first ends it. A
+  clock set back, a restart or a power cut never lengthens it. While the panel has no network time no approval counts.
+- Nothing extends it: not use, a newer design, a renewal of the access or any message. More time takes a new answer to a new question, after it has ended.
+- While it runs the panel says so in its Settings and on its AI page, with the AI's name, the end and "End now"; Settings can be reached from every agent screen.
+  The account page shows it and can end it. It cannot give one.
 
 ### Rules for every request
 - A document that carries a `script`, or that has the panel load anything from the network, a picture included, is refused with `document`:
   showing a screen is no permission to run code or to reach the home's network.
-- `state` changes values of the shown design and asks nothing. Without a shown agent screen it is refused with `no_screen`, while a question stands too.
+- `state` changes values of the shown design and asks nothing. It is taken only from the connection whose design is shown, so it names `agent`,
+  as `clear` does; another connection's is refused with `no_screen`. Without a shown agent screen it is refused with `no_screen`, while a question stands too.
 - The panel refuses any other kind with `unknown_kind`, so a new one starts as not allowed.
 - An agent screen is laid out below a band the panel draws itself, which says that an AI made it and leads to the AI page (SEC-46).
 - An `input` goes to the service only. It calls nothing in the home. A tap sent from afar never reaches a question, the AI page or the band.
@@ -291,7 +299,7 @@ first ends the trust. The service takes the end from `status` and never beyond n
 - **Password.** It ends with the account connection. It opens the entry and nothing else: without the panel key its holder can neither open a session nor sign.
 - **Expiry.** The panel drops the MCP key and every agent screen, document and open question, disconnects and
   stays off the entry. The panel key and password stay. The service signs nothing for the pairing any more.
-- **Off.** A single press on the panel's AI page (SEC-47). The panel stores it first, removes the agent screen and any question, discards what waits, sends
+- **Off.** A single press on the panel's AI page (SEC-47). The panel stores it first, removes the agent screen, any question and any approval, discards what waits, sends
   `off` if it is connected, and closes the link; while off it opens none, over restarts and updates. The end keeps counting. Only a press on the panel
   switches on again; no message does, and the service has none for it. The service then answers the agent `switched_off`.
 - **Unpair on the panel.** As expiry, at once and offline too. The panel then owes the service a
@@ -319,8 +327,11 @@ on the panel and give the code), `code_wrong`, `code_expired`, `limited` with `r
 ## 7. What this does not do
 
 - Whoever runs the entry can drop or delay messages, see sizes and times, and read screens sent to a panel.
-- Whoever steals an MCP key can ask to show designs on that one panel until its end, Off or Unpair.
+- Whoever steals an MCP key can ask to show designs on that one panel, and under an approval show them, until its end, Off or Unpair.
 - The service gets the code, so a hostile service could pair the panel and show another account's name.
 - A signature proves who sent a tap's report, not that a finger made it, when the panel's own firmware is replaced.
+- **While an approval runs, whoever has taken over the account or that AI connection can put designs of their choice on this panel**, false or alarming ones too, and
+  read taps on them. They reach no setting, firmware, other screen or device of the home. End now, Off, Undo and the approval's own end stop it.
+- The service names the connection. A service that lies about `agent` can show designs under an approval given to another AI of that account.
 - A confirmed design can change its words through `state`: a person who pressed Show agreed to the design, not to every value it will show.
 - The key the service names at pairing is proven by the code alone. Whether a root key in the firmware has to sign it as well (SEC-45, proposed) is open.

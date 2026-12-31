@@ -16,8 +16,7 @@
     "design_ask_timeout_s": 120,
     "design_ask_gap_s": 60,
     "shown_name_max": 40,
-    "design_confirmed_on": "panel",
-    "undo_s": 10,
+    "approval_days": [1, 3, 7],
     "quiet_before_ask_s": 5,
     "encrypt_up": true,
     "input_every_ms": 500,
@@ -55,7 +54,7 @@
   },
   "kinds": {
     "dn": {
-      "welcome": {"session": false}, "no": {"session": false}, "call": {"session": false}, "screen": {"session": true}, "state": {"session": true}, "clear": {"session": true}, "ask-renew": {"session": true}, "remove": {"session": true}
+      "welcome": {"session": false}, "no": {"session": false}, "call": {"session": false}, "screen": {"session": true}, "state": {"session": true}, "clear": {"session": true}, "end-approval": {"session": true}, "ask-renew": {"session": true}, "remove": {"session": true}
     },
     "up": {
       "hello": {"session": false}, "release": {"session": false}, "status": {"session": true}, "asking": {"session": true}, "answer": {"session": true}, "undone": {"session": true}, "input": {"session": true}, "off": {"session": true}

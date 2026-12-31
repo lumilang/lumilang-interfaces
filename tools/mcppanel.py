@@ -345,7 +345,7 @@ def questions():
 
     down = {**ends, "session": session, "expiry": NOW + 60}
     screen = frame_make(mcp_key, "dn", **down, sequence=1, kind="screen",
-                        payload='{"ai":"Made-up AI","design":"Greeting"}\n{"type":"label","text":"Gr\u00fcezi. 21.5"}')
+                        payload='{"agent":"5f3c2b1a99887766554433221100aabb","ai":"Made-up AI","design":"Greeting"}\n{"type":"label","text":"Gr\u00fcezi. 21.5"}')
     here = {**take_dn, "session": session, "last": 0}
     add("a screen", "frame_take", **here, frame=screen)
     add("the same again", "frame_take", **{**here, "last": 1}, frame=screen)
@@ -369,6 +369,8 @@ def questions():
     add("a kind this version does not know is still a good frame, answered unknown_kind", "frame_take", **here,
         frame=frame_make(mcp_key, "dn", **down, sequence=3, kind="newer", payload="{}"))
     add("an unsigned message", "frame_take", **here, frame=b'{"type":"label"}')
+    add("the end of an approval, which no message can give", "frame_take", **here,
+        frame=frame_make(mcp_key, "dn", **down, sequence=6, kind="end-approval", payload="{}"))
     add("a request beyond screens is a good frame, answered unknown_kind", "frame_take", **here,
         frame=frame_make(mcp_key, "dn", **down, sequence=4, kind="tool", payload='{"tool":"panel_net_ping","args":{"host":"192.0.2.7"}}'))
     add("a release, good for 30 days", "frame_take", **take_up, session="", last=0,
