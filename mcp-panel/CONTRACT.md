@@ -258,7 +258,7 @@ Pairing lets an agent **ask** to show a design; it shows none by itself. The ans
 
 - A `screen` that passes the checks below, and for which no approval runs, is held, not drawn, and the panel sends `asking`. The panel's own page names the
   AI (`ai`), the design (`design`) and the account whose access it uses, and says so when no design of this connection was shown since the pairing. The two
-  names are shown as the AI's own words. It offers:
+  names are shown as the AI's own words. It says before the press where Undo leads: the design before, or the home screen. It offers:
   - **Show**: this design once. It has the focus on a panel without touch.
   - **Always show for** `approval_days`: this design, and later ones of this AI connection, for that time.
   - **Not now**: `declined`; the design is dropped and what was shown before stays.
@@ -270,7 +270,7 @@ Pairing lets an agent **ask** to show a design; it shows none by itself. The ans
   under a question the person is reading.
 - Show is for that one document, by its SHA-256. A changed version asks again. The document on the glass already is `ok` at once and changes nothing.
 - While the panel's own pages, another app in use or a touch in the last `quiet_before_ask_s` has the glass, a question waits; its time starts when it
-  shows. A design under an approval waits the same way, for at most `design_ask_timeout_s`, and the approval is judged again at the moment it would be drawn.
+  shows. A design under an approval waits the same way, for at most `design_ask_timeout_s`, and the approval is judged again at the moment it would be drawn; the panel sends `asking` for it too, so that the service goes on waiting for the answer.
 - Taps and values within `prompt_deaf_ms` after a design appeared are not sent: they were meant for what was there before.
 - **Undo** is on the band as long as the design is shown, however it got there. It removes the design at once, puts back the one before where
   the panel has the memory to hold it, else the panel's home screen, and sends `undone`. One design is held, so a second Undo leads to the home screen. Under an
@@ -305,7 +305,7 @@ Pairing lets an agent **ask** to show a design; it shows none by itself. The ans
 ### Rules for every request
 - **An agent screen is drawn without a loader and without a script.** The panel fetches nothing for it, whatever address stands in the document or comes later through
   `state`: showing a screen is no permission to reach the home's network. What a document may hold is a list of allowed kinds, bindings and actions, and everything else is refused with
-  `document`, so a kind the format gains later starts as not allowed. `state` can bring values, never a kind, a binding, an action or an address.
+  `document`, so a kind the format gains later starts as not allowed. The list is `design` in `values.json`, and the next section says what it means. `state` can bring values, never a kind, a binding, an action or an address.
 - `state` changes values of the shown design and asks nothing. It is taken only from the connection whose design is shown, so it names `agent`,
   as `clear` does; another connection's is refused with `no_screen`. Without a shown agent screen it is refused with `no_screen`, while a question stands too.
 - The panel refuses any other kind with `unknown_kind`, so a new one starts as not allowed.
@@ -318,6 +318,26 @@ Pairing lets an agent **ask** to show a design; it shows none by itself. The ans
   it says `waiting`, and that a person at the panel has to press Show.
 - The service publishes only when the account owns the panel and the trust it knows has not ended.
 - What a panel sends is untrusted: the service takes only the fields above, at their types and lengths, and marks them to the agent as data.
+
+### What a design may hold
+`design` in `values.json` lists it, and a document member, element, action, picture source or verb the list does not name is refused with `document`. Which other members an element has is the format's; the panel refuses one it does not know, and one
+  added to the format is judged before a service takes it. The service judges the text it is about to send, and the
+panel judges the text it was sent: neither relies on the other. Without Home Assistant nobody else looks.
+
+- **Members of the document**: `top`. So no `script`; no `shared`, which other parties would write to; no `on`, whose swipes would take the place of the
+  panel's own way back and home; no `components`: parts are written out before sending. `members_refused` stand nowhere.
+- **Elements**: `kinds`, by `type`, wherever they stand: in rows, overlays and drawings too. An `input` takes `input_kinds`; a design never asks for a password or a PIN.
+- **Actions**: `actions`. `emit` reaches the service only; `set` writes the design's own state. Beside them an action may carry a movement, `action_looks`. No `nav`, and no `emit` whose
+  name is or starts with one of `verbs_refused`, under which a panel's own pages move; a name put together from values begins with a fixed part and a dot (`pick.{.key}`).
+- **A picture** is an icon's name (`icon_name`), a choice between names that all stand in the document, or pixels inline as `data`. No link, no content hash, and **no value**:
+  neither `state` nor anything a panel or a home reports ever becomes a picture's source, since asking for it would carry the value out.
+- **Icons** may come with the document (`icons.pushed`, inline `data`), never from a `provider`.
+- **Values of the panel** (`g.…`, and `tick`): `globals` alone, which is the time. A design that could read another one could send it with a tap.
+- The panel draws it with the loader off, so a source this list missed still loads nothing.
+- A yes is for the document. Its `state` comes from the AI without a question, at first and as long as the design is shown: every text, number, colour, size and place it binds, the rows of its
+  lists, and which of its own parts and icons are seen. It adds no part, picture or action.
+- When a sign-in is over, the service sends `clear` after `end-approval`, and both again until the panel has answered, so that a design shown once goes too. Either
+  message also drops a question about a design of that connection, which is answered `declined`: no later press shows it.
 
 ## 5. The end, and more time
 
