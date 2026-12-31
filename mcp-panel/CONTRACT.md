@@ -48,7 +48,10 @@ Nobody else gets a login: no agent and no person. How the MCP service reaches th
   older one; one with a wrong password touches nothing.
 - The entry holds no signing key and never sees a code. What it passes on, the other side judges by its signature (section 3).
 - Its limits are SEC-42's: `login_wait_s` to log in, `message_up_max` bytes, `messages_per_second` and `bytes_per_minute` from a panel, and
-  connections per address, per block, per panel and in total. A connection over a limit ends itself only. Places are kept for paired panels.
+  connections per address, per block, per panel and in total. A connection over a limit ends itself only. Places are kept for paired panels:
+  guests have `connections_guest_max` of them, and connections that have not logged in yet, a paired panel's own among them, `connections_unknown_max`.
+- When the places for guests or for connections not logged in yet are full, a new one takes the oldest of the IPv4 /16 or IPv6 /32 that holds the most, in IPv6 of the
+  /48 that holds most of it, never one with an exchange running. So a few networks can fill neither.
 - One IPv4 address or IPv6 /64 holds at most `waiting_panels_per_address` guests at once, and one IPv4 /24 or IPv6 /48 at most
   `waiting_panels_per_network`, because one customer of a provider may hold a whole /48. A guest stays at most `guest_max_s`.
 - A refusal that means "busy" is CONNACK 3, and the panel dials again as after a lost connection. CONNACK 4 or 5 means that the login is not known (section 5).
@@ -118,7 +121,7 @@ line feeds. It is the fresh proof of the key that SEC-11 asks for before a key j
 
 The offer's text is `{"v":2,"pairing","panel","mcp","password","label","trust"}`: the pairing id, the panel id, the MCP key, the panel's
 password for the entry (32 random bytes), the account's display name to show (cleaned and cut as `ai` is, section 4) and the length of trust. Whoever
-holds a panel whose code somebody was talked into typing sees that name; it is the only thing of the account a panel gets before Allow. It names no address: the panel stays on the one in
+holds a panel whose code somebody was talked into typing sees that name; it and the opaque `account` of `begin` are all a panel gets of the account before Allow. It names no address: the panel stays on the one in
 its firmware. The pairing id is the first 32 hex of `HMAC-SHA256(secret, "mcp-pairing")`.
 
 **Check digits.** The first 8 bytes of `HMAC-SHA256(secret, "mcp-check")` as a big-endian number, modulo 10,000, in four digits. The panel shows them on the Allow
@@ -275,15 +278,17 @@ Pairing lets an agent **ask** to show a design; it shows none by itself. The ans
 - After `declined`, `timed_out` or `undone` every `screen` is answered `busy` for `design_ask_gap_s`, and each further one in a row doubles that time.
   After `design_asks_in_a_row` without a yes the panel asks nothing more until the person opens its AI page. A `replaced` question goes on with the time of the first. These count
   over all connections, for questions. The designs of the connection with a running approval are held up by an `undone` of its own alone, so no other connection can silence it.
-- A panel takes `screens_per_minute` and `states_per_second` of each connection, and twice that of all together, and answers `busy` above it; the service holds the same limits. Presses on the band, the AI page and
+- A panel takes `screens_per_minute` and `states_per_second` of each connection, and twice that of all together, and answers `busy` above it; the service holds the same limits. The
+  connection with a running approval keeps its own share, whatever the others use. Presses on the band, the AI page and
   Settings are handled before any message (SEC-46).
 
 **An approval** is what "Always show for" gives. While it runs, a `screen` of that connection is drawn without a question.
 - The panel alone gives it, holds it and judges it. It is bound to the pairing id and to `agent`; one is kept, and a newer one takes its place.
 - Its end is fixed at the press: the time chosen, but never later than the access ends as it stands then (section 5). The page shows that date before the press. A later renewal of the access does not move it.
 - It ends at the earliest of: that time, the end of the access, "End now" on the panel, `end-approval`, Off, Unpair, and a new pairing with the same or
-  another account. `agent` stays the same while a sign-in's tokens are refreshed; an AI that signs in again has another. The service then stops serving the old connection of that
-  AI app, which is one with the same registered client or the same name, in doubt the same, and sends `end-approval` for it, as it does when the person signs the AI out or removes it.
+  another account. `agent` stays the same while a sign-in's tokens are refreshed; an AI that signs in again has another. The service then sends `end-approval` for
+  every older connection of that AI app, which is one with the same registered client or the same name, in doubt the same, and no design of it until the panel has confirmed. The older
+  connection, perhaps the same app on another device, may ask again. A connection is served no more, and its approval ends the same way, when the person signs the AI out or removes it.
 - **What it showed ends with it.** Once an approval has ended, for whatever reason, a design drawn under it takes no more `state` and sends no `input`. "End now", `end-approval`
   and Off remove it from the glass, and the panel forgets a design held for Undo that was drawn under it; at its own end it stays, still, and the band says that the approval has ended.
 - The service stops designs of that connection the moment the person ends the approval on the account page, whether the panel is connected or not. It keeps the `end-approval`
