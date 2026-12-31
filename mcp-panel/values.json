@@ -72,7 +72,11 @@
     "reconnect_first_s": 2,
     "reconnect_max_s": 120,
     "keepalive_s": 60,
-    "pairing_message_max": 2048
+    "pairing_message_max": 2048,
+    "handshake_message_max": 256,
+    "number_max": 4294967295,
+    "session_end_after_max_s": 3600,
+    "offer_hold_less_s": 10
   },
   "design": {
     "top": ["_", "lumilang", "id", "classes", "icons", "globals", "root", "layers", "still"],
@@ -85,6 +89,7 @@
     "globals": ["g.time."],
     "icon_name": "^(mdi:)?[A-Za-z0-9_-]{1,64}$"
   },
+  "types": {"version": 3, "hello": 1, "welcome": 2, "part": 3, "call": 4, "release": 5},
   "kinds": {
     "dn": ["screen", "state", "clear", "end-approval", "ask-renew", "remove", "heard"],
     "up": ["status", "asking", "answer", "undone", "input", "off"]

@@ -32,8 +32,8 @@ SPKI_P256 = bytes.fromhex("3059301306072a8648ce3d020106082a8648ce3d030107034200"
 MESSAGE = re.compile(rb"([1-9][0-9]{0,15})\.([a-z-]{1,16})\.(.*)", re.DOTALL)
 RELEASE = re.compile(rb"\x03\x05(.{64})([1-9][0-9]{0,15})", re.DOTALL)
 NOISE = b"Noise_KK_25519_AESGCM_SHA256"
-HELLO, WELCOME, PART, CALL = b"\x03\x01", b"\x03\x02", b"\x03\x03", b"\x03\x04"
-NUMBER_MAX = 2**32 - 1
+HELLO, WELCOME, PART, CALL = (bytes([VALUES["types"]["version"], VALUES["types"][name]]) for name in ("hello", "welcome", "part", "call"))
+NUMBER_MAX = VALUES["fixed"]["number_max"]
 
 
 def b64(raw):
@@ -167,6 +167,13 @@ def offer_open(secret, offer):
     return AESGCM(mac(bytes.fromhex(secret), b"login")).decrypt(bytes(12), bytes.fromhex(sealed), None).decode()
 
 
+def offer_judge(secret, panel, offer):
+    """Whether the panel may show the offer: its tag, the contract's version, its own id and the pairing id it derived."""
+    text = offer_open(secret, offer)
+    said = json.loads(text) if text else {}
+    return said.get("v") == VALUES["version"] and said.get("panel") == panel and said.get("pairing") == pairing_id(secret)
+
+
 def pairing_id(secret):
     return mac(bytes.fromhex(secret), b"mcp-pairing").hex()[:32]
 
@@ -269,11 +276,21 @@ def welcome_take(prologue, link, mcp_public, once, hello_payload, noise):
 
 def hello_judge(prologue, mcp, link_public, now, message):
     """What the service answers a hello it has not seen before: `welcome`, `clock`, or None for silence."""
-    if message[:2] != HELLO:
+    fixed = VALUES["fixed"]
+    if message[:2] != HELLO or not 2 + 48 <= len(message) <= fixed["handshake_message_max"]:
         return None
-    said, fixed = json.loads(hello_take(prologue, mcp, link_public, message[2:])[0]), VALUES["fixed"]
-    room = fixed["clock_tolerance_s"]
+    said, room = json.loads(hello_take(prologue, mcp, link_public, message[2:])[0]), fixed["clock_tolerance_s"]
+    if not isinstance(said, dict) or type(said.get("at")) is not int or type(said.get("max")) is not int or said["max"] < 1:
+        return None
     return "welcome" if now - fixed["frame_default_expiry_s"] - room <= said["at"] <= now + room else "clock"
+
+
+def welcome_judge(prologue, link, mcp_public, once, hello_payload, message):
+    """What the panel does with a welcome: `session`, `no`, or None for one it drops."""
+    if message[:2] != WELCOME or not 2 + 48 <= len(message) <= VALUES["fixed"]["handshake_message_max"]:
+        return None
+    said = json.loads(raw(welcome_take(prologue, link, mcp_public, once, hello_payload, message[2:])["payload"]))
+    return None if not isinstance(said, dict) else "no" if "no" in said else "session"
 
 
 # --- messages in parts
@@ -326,7 +343,7 @@ def parts_take(key, message_max, arrivals):
         if flags & 2:
             expiry, kind, payload = MESSAGE.fullmatch(gathered["text"]).groups()
             if expiry_good(int(expiry), now, VALUES["fixed"]["frame_expiry_max_s"]):
-                taken.append({"number": gathered["number"], "kind": kind.decode(), "payload": payload.decode()})
+                taken.append({"number": gathered["number"], "kind": kind.decode(), "payload": payload.hex()})
             gathered = None
     return taken
 
@@ -367,6 +384,7 @@ ANSWERS = {
     "check_digits": lambda q: check_digits(q["secret"]),
     "pairing_id": lambda q: pairing_id(q["secret"]),
     "offer_open": lambda q: offer_open(q["secret"], q["offer"]),
+    "offer_judge": lambda q: offer_judge(q["secret"], q["panel"], q["offer"]),
     "bind": lambda q: verify(q["public"], bind_text(q["panel_nonce"], q["server_nonce"], q["public"], q["link"]), q["signature"]),
     "hello_make": lambda q: hello_make(raw(q["prologue"]), raw(q["link"]), raw(q["mcp_public"]), raw(q["once"]), raw(q["payload"]))[0],
     "hello_take": lambda q: hello_take(raw(q["prologue"]), raw(q["mcp"]), raw(q["link_public"]), raw(q["noise"]))[0],
@@ -375,6 +393,8 @@ ANSWERS = {
                                            raw(q["noise"])),
     "prologue": lambda q: prologue_text(q["service"], q["panel"], q["pairing"]),
     "hello_judge": lambda q: hello_judge(raw(q["prologue"]), raw(q["mcp"]), raw(q["link_public"]), q["now"], raw(q["message"])),
+    "welcome_judge": lambda q: welcome_judge(raw(q["prologue"]), raw(q["link"]), raw(q["mcp_public"]), raw(q["once"]), raw(q["hello_payload"]),
+                                             raw(q["message"])),
     "part_make": lambda q: part_make(raw(q["key"]), q["n"], q["flags"], raw(q["piece"])),
     "parts_take": lambda q: parts_take(raw(q["key"]), q["max"], [(now, raw(message)) for now, message in q["arrivals"]]),
     "release_make": lambda q: release_make(q["private"], q["panel"], q["pairing"], q["expiry"]),
@@ -448,6 +468,10 @@ def questions():
     sealed = offer_seal(secret, json.dumps(offer, separators=(",", ":")))
     add("the service's offer", "offer_open", secret=secret, offer=sealed)
     add("a changed offer", "offer_open", secret=secret, offer=sealed[:-1] + ("0" if sealed[-1] != "0" else "1"))
+    add("the offer names this panel and this pairing", "offer_judge", secret=secret, panel=panel, offer=sealed)
+    for shows, change in (("an offer of version 2", {"v": 2}), ("an offer for another panel", {"panel": panel_id(other_public)}),
+                          ("an offer for another pairing", {"pairing": "00" * 16})):
+        add(shows, "offer_judge", secret=secret, panel=panel, offer=offer_seal(secret, json.dumps({**offer, **change}, separators=(",", ":"))))
     add("the panel's answer: allowed", "tag", secret=secret, label="mcp-answer", text=f"allow.{NOW + 604800}.-.-")
     add("the panel's answer: allowed, and another account left", "tag", secret=secret, label="mcp-answer",
         text=f"allow.{NOW + 604800}.{panel_id(mcp_public)}.{hashlib.sha256(b'a release').hexdigest()}")
@@ -490,6 +514,29 @@ def published(add):
             raise SystemExit(f"mcppanel: the exchange differs from {source}'s published vectors")
 
 
+def zero_hello(prologue, link, mcp_public, payload):
+    """What somebody without any key can seal when a program takes an all-zero key and goes on: only `ss` needs one, given here."""
+    state = Handshake(prologue, x25519_public(link), mcp_public)
+    state.mix_hash(bytes(32))
+    state.ck, state.k = hkdf(state.ck, bytes(32))
+    state.mix_key(link, mcp_public)
+    return bytes(32) + state.seal(payload)
+
+
+def zero_welcome(prologue, link, mcp_public, once, hello_payload):
+    _, state = hello_make(prologue, link, mcp_public, once, hello_payload)
+    state.mix_hash(bytes(32))
+    for _ in ("ee", "se"):
+        state.ck, state.k = hkdf(state.ck, bytes(32))
+    state.n = 0
+    return bytes(32) + state.seal(b"{}")
+
+
+def empty_part(key, n):
+    cipher, nonce = aead(key, n)
+    return PART + n.to_bytes(8, "big") + cipher.encrypt(nonce, b"", b"")
+
+
 def session_questions(add, panel, pairing, link, mcp, other):
     text = lambda value: json.dumps(value, separators=(",", ":")).encode()   # noqa: E731
     prologue = raw(add("what both ends know before a session", "prologue", service="mcp.example.org", panel=panel, pairing=pairing))
@@ -507,7 +554,13 @@ def session_questions(add, panel, pairing, link, mcp, other):
     add("a hello changed by one bit", "hello_judge", **{**judge, "message": HELLO + flip(hello, 40)})
     add("a hello under another pairing", "hello_judge", **{**judge, "prologue": prologue_text("mcp.example.org", panel, "00" * 16)})
     add("a hello from another link key", "hello_judge", **{**judge, "link_public": x25519_public(other)})
-    add("a hello whose key is all zeros", "hello_judge", **{**judge, "message": HELLO + bytes(32) + hello[32:]})
+    add("a hello 30 seconds ahead", "hello_judge", **{**judge, "now": NOW - 30})
+    for shows, payload in (("a time that is text", {"at": "x", "max": 32768}), ("a time that is true", {"at": True, "max": 32768}),
+                           ("no largest message", {"at": NOW}), ("a largest message of 0", {"at": NOW, "max": 0}), ("a list", [NOW, 32768])):
+        add(f"a hello with {shows}", "hello_judge", **{**judge, "message": HELLO + hello_make(prologue, link, mcp_public, once, text(payload))[0]})
+    for length in (0, 1, 2, 33, 34, 49):
+        add(f"a hello cut to {length} bytes", "hello_judge", **{**judge, "message": (HELLO + hello)[:length]})
+    add("a hello whose key is all zeros, sealed for what that gives", "hello_judge", **{**judge, "message": HELLO + zero_hello(prologue, link, mcp_public, said)})
     made = add("the service's welcome and both keys", "welcome_make", **theirs, once=mcp_once, hello=hello, payload=b"{}")
     take = {**ours, "hello_payload": said, "noise": raw(made["noise"])}
     add("the welcome, and the same keys on the panel", "welcome_take", **take)
@@ -515,6 +568,16 @@ def session_questions(add, panel, pairing, link, mcp, other):
     add("a welcome changed by one bit", "welcome_take", **{**take, "noise": flip(raw(made["noise"]), 40)})
     add("a welcome from another MCP key", "welcome_take", **{**take, "mcp_public": x25519_public(other)})
     add("a welcome that says no", "welcome_make", **theirs, once=mcp_once, hello=hello, payload=text({"no": "clock"}))
+
+    answer_in = {**ours, "hello_payload": said}
+    add("the panel takes the welcome", "welcome_judge", **answer_in, message=WELCOME + raw(made["noise"]))
+    for shows, payload in (("says no", {"no": "clock"}), ("says no for a reason this version does not know", {"no": "newer"}), ("holds a list", [])):
+        add(f"a welcome that {shows}, judged", "welcome_judge", **answer_in,
+            message=WELCOME + raw(welcome_make(prologue, mcp, link_public, mcp_once, hello, text(payload))["noise"]))
+    for length in (0, 1, 2, 33, 34, 49):
+        add(f"a welcome cut to {length} bytes", "welcome_judge", **answer_in, message=(WELCOME + raw(made["noise"]))[:length])
+    add("a welcome whose key is all zeros, sealed for what that gives", "welcome_judge", **answer_in,
+        message=WELCOME + zero_welcome(prologue, link, mcp_public, once, said))
 
     down, up = raw(made["down"]), raw(made["up"])
     screen = '{"agent":"5f3c2b1a99887766554433221100aabb","ai":"Made-up AI","design":"Greeting"}\n{"type":"label","text":"Gr\u00fcezi. 21.5"}'
@@ -531,6 +594,17 @@ def session_questions(add, panel, pairing, link, mcp, other):
     add("the first part of a session", "part_make", key=down, n=0, flags=3, piece=f"{NOW + 60}.screen.{screen}".encode())
     taken("a screen in one part", whole)
     taken("a screen in three parts, its number the first part's", three)
+    for length in (0, 1, 2, 9, 10, 25, 26):
+        taken(f"a part cut to {length} bytes, and then a whole one", [whole[0][:length]] + parts(1, "clear", "{}"))
+    taken("a part with nothing in it, not even its first byte", [empty_part(down, 0)] + parts(1, "clear", "{}"))
+    taken("a payload that is no UTF-8, between two others", parts(0, "clear", "{}") + [part_make(down, 1, 3, f"{NOW + 60}.clear.".encode() + b"\xff\xfe")]
+          + parts(2, "clear", "{}"))
+    taken("a forged part between two good ones", [three[0], flip(three[1], 30), three[1], three[2]])
+    taken("a number above the highest as the first one", [part_make(down, NUMBER_MAX + 6, 3, clear)] + parts(1, "clear", "{}"))
+    size = sum(len(part) - 10 - 1 - 16 for part in three)
+    taken("exactly as large as the panel takes", three, most=size)
+    taken("one byte larger than the panel takes", three, most=size - 1)
+    taken("valid for as long as a message may be", parts(0, "clear", "{}", expiry=NOW + 330))
     taken("the same part twice", whole + whole)
     taken("a part that was held back until a later one came", three[:1] + parts(9, "clear", "{}") + three[1:])
     taken("the middle part is missing", three[:1] + three[2:])

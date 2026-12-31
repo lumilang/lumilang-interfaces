@@ -141,7 +141,7 @@ when tag and `sig` verify and both name it.
   guesses with a chance of 3 in a million per press of a person, and still meets the question on the glass. The service counts a wrong tag in
   `share` as a wrong code. Both can tell a wrong code only as a tag that does not verify.
 - On the website the person first says that this is their panel. The service holds the `offer` back until then, for at most
-  `bound_wait_s` less ten seconds; the panel gives an exchange without an offer up after `bound_wait_s`.
+  `bound_wait_s` less `offer_hold_less_s`; the panel gives an exchange without an offer up after `bound_wait_s`.
 - A good offer uses up the code and ends the other one. The panel then shows the label and the check digits, asks whether both are the person's own, and offers Allow and Refuse. Allow takes a hold; Refuse is a press and has the
   focus first on a panel without touch. `ask_timeout_s` without an answer is `timeout`.
 - On `allow` the panel stores its link key, the MCP key, the pairing id and the end, `until` = now + `trust` and never more than
@@ -199,7 +199,7 @@ The payload of each MQTT message on `mcp/<panel id>/…` is bytes, not text:
 | `03 04`, nothing after it | `call` | service |
 | `03 05`, a signature in 64 bytes, then an expiry in decimal digits | `release` (section 5); all of this, the two first bytes too, is what `answer` carries | panel |
 
-The first byte is the version of this contract. A message that starts otherwise, or is not of its form, is dropped without an answer and only counted.
+The first byte is the version of this contract. A `hello` or `welcome` has at most `handshake_message_max` bytes, these two included; its payload is a JSON object, and in `hello` both `at` and `max` are whole numbers and `max` is above 0. A message that starts otherwise, or is not of its form, is dropped without an answer and only counted.
 
 ### Keys, and what each is bound to
 | Key | Made | Lives | Bound to |
@@ -219,7 +219,7 @@ The first byte is the version of this contract. A message that starts otherwise,
 ### Counting: no message twice, none out of turn
 - `n` is Noise's nonce. Each side counts its own from 0, one up for each part, and writes the number beside it, as section 11.4 of Noise allows. The sender raises `n` **before** the part leaves.
 - The receiver takes the first part of a session with any `n`, 0 included, and every later one only when its `n` is above the last it took; only then it decrypts. It remembers `n` only after the part decrypted, so a false one moves nothing. Gaps are fine: a lost part stays lost.
-- The highest `n` sent or taken is 2^32 − 1. A side that has used it sends nothing more in this session: the panel starts a new exchange, the service sends `call`. The counters stand in memory only.
+- The highest `n` sent or taken is `number_max`, 2^32 − 1. A side that has used it sends nothing more in this session: the panel starts a new exchange, the service sends `call`. The counters stand in memory only.
 - A part holds one byte, `1` for the first part of a message plus `2` for the last, and then up to `part_down_max` or `part_up_max` bytes of the message; with any other value of that byte it is dropped. The parts of one message have consecutive `n`.
   A gap throws away what was gathered. A first part throws it away too and begins the new message. A part that is not a first one and continues nothing is dropped. The first part holds the whole expiry and kind, or it is dropped.
 - The receiver has a largest message: the panel's is `max` in its `hello`, the service's is `message_up_whole_max`. It is checked **before** a part is added; more bytes throw away what was gathered. One message is gathered at a time.
@@ -243,7 +243,7 @@ The first byte is the version of this contract. A message that starts otherwise,
   What is on the glass, the trust and an approval stay as they are.
 - After a lost connection, a restart or a new version on either side there is no session: nothing is resumed, and a new exchange starts. After a lost connection the panel dials again after `reconnect_first_s`, doubling to `reconnect_max_s` with some randomness, so that a returning entry is not met by every panel at once.
 - The panel starts a new exchange also when a session is older than `session_max_s`, at a moment when no question is open.
-  Each side ends and wipes a session one hour after `session_max_s`, the panel too, whether or not a new one stands; the age is measured on a clock that cannot be set back. So a stolen transport key opens a day at most.
+  Each side ends and wipes a session `session_end_after_max_s` after `session_max_s`, the panel too, whether or not a new one stands; the age is measured on a clock that cannot be set back. So a stolen transport key opens a day at most.
 - `{"no":…}` in `welcome` says why there is no session, and gives none; the panel shows it, keeps its own trust as it was, and tries again after `reconnect_max_s`. The reasons are `clock`, and `trust_ended` as long as the service still has the MCP key. Without that key the service is silent, and the panel's own end holds.
   A `no` ends and displaces no session at the service, running or waiting. On the panel it does not count as a good `welcome`: an old session goes on until its own end. After `clock` the panel asks for network time again before its next `hello`.
 - `call` asks for a new `hello`: when the service lost its sessions or its own connection to the entry, and in the two cases above. After such a loss it counts a panel as not connected until it hears it.
