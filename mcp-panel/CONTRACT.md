@@ -238,7 +238,7 @@ The first byte is the version of this contract. A `hello` or `welcome` has at mo
   So a `hello` sent again or held back by somebody else ends nothing that works, and neither does one from a thief of the MCP key alone (Noise, section 7.7: the first message of KK is open to that).
 - A session that waits longer than `session_wait_s` is wiped.
 - **Both ends find back to one session.** When the service drops a waiting session so, or gets a part from the panel that decrypts neither in the session nor in the waiting one, it sends `call`, at most once in `call_answer_every_s`. A part dropped only because its `n` is not above the last causes none.
-  And the panel sends `status` again when it got nothing in a new session for `answer_wait_s`, and after a second time without an answer a new `hello`; the service answers every `status` with the kind `heard`, after a pending `end-approval`. It takes `statuses_per_minute` of them from a panel and passes over the rest.
+  And the panel sends `status` again when it got nothing in a new session for `answer_wait_s`, and after a second time without an answer a new `hello`; the service answers every `status` with the kind `heard`, after a pending `end-approval`. It takes `statuses_per_minute` of them from a panel and passes over the rest, so a panel sends fewer, and its last state always.
 - The panel's old session goes with the first good `welcome`.
 - **A new session, for whatever reason, ends what was open in the old one**, on both sides: every question, every design that waits, every message half gathered. Nothing of it is answered, drawn or sent later, and a press on a question of the old one does nothing.
   What is on the glass, the trust and an approval stay as they are.
