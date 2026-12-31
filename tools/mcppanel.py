@@ -100,7 +100,7 @@ def panel_id(public):
 
 def code_read(typed):
     """What a person or an agent typed, as the panel showed it; None when it is no code."""
-    code = re.sub(r"[\s-]", "", typed).upper().replace("O", "0").replace("I", "1").replace("L", "1")
+    code = re.sub(r"[\s-]", "", typed)
     good = len(code) == VALUES["proposed"]["code_characters"] and set(code) <= set(VALUES["fixed"]["code_alphabet"])
     return code if good else None
 
@@ -130,7 +130,7 @@ def multiply(scalar, point):
 
 
 def server_text(service, window, account):
-    return f"mcp1.{service}.{window}.{account}"
+    return f"mcp2.{service}.{window}.{account}"
 
 
 def exchange(code, panel, server, panel_nonce, server_nonce, server_scalar, panel_scalar):
@@ -147,7 +147,7 @@ def tag(secret, label, text):
 
 
 def bind_text(panel_nonce, server_nonce, public):
-    return f"lumilang-mcp-bind-1\n{panel_nonce}\n{server_nonce}\n{public}".encode()
+    return f"lumilang-mcp-bind-2\n{panel_nonce}\n{server_nonce}\n{public}".encode()
 
 
 def offer_seal(secret, body):
@@ -240,23 +240,6 @@ def up_open(key, panel, pairing, session, last, sealed):
     return frame if inner and int(inner[3]) == sequence else None
 
 
-# --- the certificate
-
-def certificate_good(der, public, authority, now):
-    """What the panel checks before it keeps a certificate: its own key, its own name; the broker judges the chain."""
-    from cryptography import x509
-    from cryptography.hazmat.primitives import serialization as s
-    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
-    leaf, issuer = x509.load_der_x509_certificate(der), x509.load_der_x509_certificate(authority)
-    leaf.verify_directly_issued_by(issuer)
-    names = [name.value for name in leaf.subject]
-    usage = leaf.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value
-    held = b64(leaf.public_key().public_bytes(s.Encoding.X962, s.PublicFormat.UncompressedPoint))
-    return (held == public and names == [panel_id(public)] and leaf.subject.get_attributes_for_oid(NameOID.COMMON_NAME) != []
-            and list(usage) == [ExtendedKeyUsageOID.CLIENT_AUTH]
-            and leaf.not_valid_before_utc.timestamp() <= now <= leaf.not_valid_after_utc.timestamp())
-
-
 # --- the questions
 
 def hexed(value):
@@ -280,7 +263,6 @@ ANSWERS = {
     "up_seal": lambda q: up_seal(q["key"], q["panel"], q["pairing"], q["session"], q["sequence"], bytes.fromhex(q["frame"])),
     "frame_make": lambda q: frame_make(q["private"], q["direction"], q["panel"], q["pairing"], q["session"], q["sequence"],
                                        q["expiry"], q["kind"], q["payload"]),
-    "certificate": lambda q: certificate_good(bytes.fromhex(q["der"]), q["public"], bytes.fromhex(q["authority"]), q["now"]),
 }
 
 
@@ -300,28 +282,6 @@ def scalar(name):
 NOW = 1798300000
 
 
-def request_and_certificate(panel_key, panel):
-    import datetime
-    from cryptography import x509
-    from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
-    key, authority_key = private_key(panel_key), private_key(scalar("authority"))
-    day = datetime.timedelta(days=1)
-    now = datetime.datetime.fromtimestamp(NOW, datetime.timezone.utc)
-    name = lambda text: x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, text)])   # noqa: E731
-    request = x509.CertificateSigningRequestBuilder().subject_name(x509.Name([])).sign(key, hashes.SHA256())
-    authority = (x509.CertificateBuilder().subject_name(name("made-up authority")).issuer_name(name("made-up authority"))
-                 .public_key(authority_key.public_key()).serial_number(1).not_valid_before(now - day).not_valid_after(now + 3650 * day)
-                 .add_extension(x509.BasicConstraints(True, 0), True).sign(authority_key, hashes.SHA256()))
-    leaf = (x509.CertificateBuilder().subject_name(name(panel)).issuer_name(authority.subject).public_key(key.public_key())
-            .serial_number(0x10000000000000000000000000000002).not_valid_before(now - day).not_valid_after(now + 90 * day)
-            .add_extension(x509.BasicConstraints(False, None), True)
-            .add_extension(x509.KeyUsage(True, False, False, False, False, False, False, False, False), True)
-            .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH]), False).sign(authority_key, hashes.SHA256()))
-    der = serialization.Encoding.DER
-    return request.public_bytes(der), leaf.public_bytes(der), authority.public_bytes(der)
-
-
 def flip(frame, at):
     return frame[:at] + bytes([frame[at] ^ 1]) + frame[at + 1:]
 
@@ -337,18 +297,19 @@ def questions():
     panel_key, mcp_key, other_key = scalar("panel"), scalar("mcp"), scalar("another")
     panel_public, mcp_public = public_text(private_key(panel_key)), public_text(private_key(mcp_key))
     other_public = public_text(private_key(other_key))
-    code = add("a code as shown", "code_read", typed="7K2Q-X9MD")
-    add("lower case, spaces and the letters that look like digits", "code_read", typed=" 7k2q xoil ")
-    add("U is in no code", "code_read", typed="7K2QX9MU")
-    add("too short", "code_read", typed="7K2QX9M")
+    code = add("a code as shown", "code_read", typed="4821 730 265")
+    add("without spaces, and with hyphens", "code_read", typed="4821-730265")
+    add("a letter is in no code", "code_read", typed="4821 73O 265")
+    add("digits of another script are none", "code_read", typed="4821 730 26\u0665")
+    add("too short", "code_read", typed="4821 730 26")
     panel = add("the panel's id comes from its key", "panel_id", public=panel_public)
     add("the MCP service's key gives another", "panel_id", public=mcp_public)
 
     nonces = {"panel_nonce": "00112233445566778899aabbccddeeff", "server_nonce": "ffeeddccbbaa99887766554433221100"}
-    run = {"code": code, "service": "mcp.example.org", "window": "7K2", "account": "a1b2c3d4e5f60718", **nonces,
+    run = {"code": code, "service": "mcp.example.org", "window": "4821", "account": "a1b2c3d4e5f60718", **nonces,
            "server_scalar": "11" * 32, "panel_scalar": "22" * 32}
     secret = add("a pairing exchange", "exchange", **run)["secret"]
-    add("another code gives another secret", "exchange", **{**run, "code": "7K2QX9ME"})
+    add("another code gives another secret", "exchange", **{**run, "code": "4821730266"})
     add("another account gives another secret", "exchange", **{**run, "account": "a1b2c3d4e5f60719"})
     add("another nonce of the panel gives another secret", "exchange", **{**run, "panel_nonce": "00" * 16})
     pairing = add("the pairing's id", "pairing_id", secret=secret)
@@ -356,31 +317,23 @@ def questions():
     add("the panel's key signed this exchange", "bind", public=panel_public, signature=signature, **nonces)
     add("not another exchange", "bind", public=panel_public, signature=signature, **{**nonces, "server_nonce": "00" * 16})
     add("not under another key", "bind", public=other_public, signature=signature, **nonces)
-    offer = {"v": 1, "pairing": pairing, "panel": panel, "mcp": mcp_public, "broker": "mqtts://broker.example.org:8883",
-             "renew": "https://api.example.org/v1/enroll/renew", "label": "A*****", "trust": 604800}
+    offer = {"v": 2, "pairing": pairing, "panel": panel, "mcp": mcp_public, "password": b64(hashlib.sha256(b"made-up password").digest()),
+             "label": "A*****", "trust": 604800}
     sealed = offer_seal(secret, json.dumps(offer, separators=(",", ":")))
     add("the service's offer", "offer_open", secret=secret, offer=sealed)
     add("a changed offer", "offer_open", secret=secret, offer=sealed[:-1] + ("0" if sealed[-1] != "0" else "1"))
     add("the panel's answer: allowed", "tag", secret=secret, label="mcp-answer", text=f"allow.{NOW + 604800}")
     add("the panel's answer: refused", "tag", secret=secret, label="mcp-answer", text="refuse.0")
-    add("the panel kept its certificate", "tag", secret=secret, label="mcp-done", text="ok")
-
-    request, leaf, authority = STORED or request_and_certificate(panel_key, panel)
-    share = b64(request) + "." + signature
-    add("the request and the signature, bound to the code", "tag", secret=secret, label="mcp-share", text=share)
-    add("the certificate, bound to the code", "tag", secret=secret, label="mcp-cert", text=b64(leaf))
-    certificate = {"der": leaf, "public": panel_public, "authority": authority}
-    add("the panel's certificate", "certificate", **certificate, now=NOW)
-    add("a certificate for another key", "certificate", **{**certificate, "public": other_public}, now=NOW)
-    add("a certificate past its end", "certificate", **certificate, now=NOW + 100 * 86400)
+    add("the service bound the key", "tag", secret=secret, label="mcp-bound", text="ok")
+    add("the panel's key and signature, bound to the code", "tag", secret=secret, label="mcp-share", text=panel_public + "." + signature)
 
     ends = {"panel": panel, "pairing": pairing}
     panel_once, mcp_once = scalar("panel, one connection"), scalar("mcp, one connection")
     text = lambda value: json.dumps(value, separators=(",", ":"))   # noqa: E731
     hello = frame_make(panel_key, "up", **ends, session="", sequence=0, expiry=NOW + 60, kind="hello",
-                       payload=text({"v": 1, "r": "0123456789abcdef0123456789abcdef", "e": public_text(private_key(panel_once)), "max": 32768}))
+                       payload=text({"v": 2, "r": "0123456789abcdef0123456789abcdef", "e": public_text(private_key(panel_once)), "max": 32768}))
     welcome = frame_make(mcp_key, "dn", **ends, session="", sequence=0, expiry=NOW + 60, kind="welcome",
-                         payload=text({"v": 1, "hello": hashlib.sha256(hello).hexdigest(), "r": "fedcba9876543210fedcba9876543210",
+                         payload=text({"v": 2, "hello": hashlib.sha256(hello).hexdigest(), "r": "fedcba9876543210fedcba9876543210",
                                        "e": public_text(private_key(mcp_once))}))
     take_up = {"public": panel_public, "direction": "up", **ends, "now": NOW}
     take_dn = {"public": mcp_public, "direction": "dn", **ends, "now": NOW}
@@ -391,7 +344,8 @@ def questions():
     add("and as the service makes it", "up_key", private=mcp_once, public=public_text(private_key(panel_once)), session=session)
 
     down = {**ends, "session": session, "expiry": NOW + 60}
-    screen = frame_make(mcp_key, "dn", **down, sequence=1, kind="screen", payload='{"type":"label","text":"Gr\u00fcezi. 21.5"}')
+    screen = frame_make(mcp_key, "dn", **down, sequence=1, kind="screen",
+                        payload='{"ai":"Made-up AI","design":"Greeting"}\n{"type":"label","text":"Gr\u00fcezi. 21.5"}')
     here = {**take_dn, "session": session, "last": 0}
     add("a screen", "frame_take", **here, frame=screen)
     add("the same again", "frame_take", **{**here, "last": 1}, frame=screen)
@@ -415,7 +369,7 @@ def questions():
     add("a kind this version does not know is still a good frame, answered unknown_kind", "frame_take", **here,
         frame=frame_make(mcp_key, "dn", **down, sequence=3, kind="newer", payload="{}"))
     add("an unsigned message", "frame_take", **here, frame=b'{"type":"label"}')
-    add("a tool request", "frame_take", **here,
+    add("a request beyond screens is a good frame, answered unknown_kind", "frame_take", **here,
         frame=frame_make(mcp_key, "dn", **down, sequence=4, kind="tool", payload='{"tool":"panel_net_ping","args":{"host":"192.0.2.7"}}'))
     add("a release, good for 30 days", "frame_take", **take_up, session="", last=0,
         frame=frame_make(panel_key, "up", **ends, session="", sequence=0, expiry=NOW + 2592000, kind="release", payload="{}"))
@@ -432,29 +386,21 @@ def questions():
     add("sealed: changed by one bit", "up_open", **opening, last=0, sealed=flip(sealed_tap, len(sealed_tap) - 1))
     add("sealed: another number inside than outside", "up_open", **opening, last=0,
         sealed=up_seal(key, **ends, session=session, sequence=5, frame=tap))
-    make = {"direction": "up", **down, "sequence": 7, "kind": "answer", "payload": '{"re":4,"ok":false,"why":"permission","permission":"network-discovery"}'}
+    make = {"direction": "up", **down, "sequence": 7, "kind": "answer", "payload": '{"re":4,"ok":false,"why":"declined"}'}
     add("a refusal the program signs itself; any signature that verifies is right", "frame_make", private=panel_key, **make)
-    return ask, {"x509": [part.hex() for part in (request, leaf, authority)]}
-
-
-STORED = None
+    return ask
 
 
 def cases():
-    """The vectors as the file should hold them; the X.509 texts are read from it, as their signatures are random."""
-    global STORED
-    if VECTORS.is_file():
-        STORED = [bytes.fromhex(text) for text in json.loads(VECTORS.read_text())["x509"]]
-    ask, extra = questions()
-    return [{"shows": shows, **question, "out": answer(question)} for shows, question in ask], extra
+    """The vectors as the file should hold them."""
+    return [{"shows": shows, **question, "out": answer(question)} for shows, question in questions()]
 
 
-def document(rows, extra):
+def document(rows):
     about = ("mcp-panel/CONTRACT.md. One question a row, asked as tools/mcppanel.py's `check --with` asks it; out null: refused. "
-             "Bytes are lowercase hex, keys and signatures base64url. x509: the certificate request, the certificate and its "
-             "authority of these rows, DER. Every key, code, name and address is made up and in use nowhere.")
+             "Bytes are lowercase hex, keys and signatures base64url. Every key, code, name and address is made up and in use nowhere.")
     lines = ",\n".join("  " + json.dumps(row, ensure_ascii=False) for row in rows)
-    return f'{{"about": {json.dumps(about)},\n "now": {NOW},\n "x509": {json.dumps(extra["x509"])},\n "cases": [\n{lines}\n]}}\n'
+    return f'{{"about": {json.dumps(about)},\n "now": {NOW},\n "cases": [\n{lines}\n]}}\n'
 
 
 def right(row, given):
@@ -467,8 +413,8 @@ def right(row, given):
 
 
 def check(command):
-    rows, extra = cases()
-    if not VECTORS.is_file() or VECTORS.read_text() != document(rows, extra):
+    rows = cases()
+    if not VECTORS.is_file() or VECTORS.read_text() != document(rows):
         print("mcppanel: vectors/mcp-panel.json differs from what this reference computes")
         return 1
     lan = json.loads((ROOT / "vectors" / "lan-join-cpace.json").read_text())["draft"]
@@ -504,8 +450,7 @@ def main():
     parser.add_argument("--with", dest="command")
     given = parser.parse_args()
     if given.do == "write":
-        rows, extra = cases()
-        VECTORS.write_text(document(rows, extra))
+        VECTORS.write_text(document(cases()))
     elif given.do == "answer":
         for line in sys.stdin:
             print(json.dumps({"out": answer(json.loads(line))}), flush=True)
