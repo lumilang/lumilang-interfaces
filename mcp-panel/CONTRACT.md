@@ -207,7 +207,7 @@ The first byte is the version of this contract. A message that starts otherwise,
 | panel key (ECDSA P-256) | by the panel, one for each account connection | until that connection ends | the registry row (SEC-11). Signs `share` and `release`, nothing else |
 | link key (X25519) | by the panel, one for each pairing, in `share` | in the panel's secret storage, until the pairing ends | the pairing: the tag of `share` covers it |
 | MCP key (X25519) | by the service, one for each pairing, in `offer` | in the service's store, until the pairing ends | the pairing: the tag of `offer` covers it |
-| `e` of each side | new for each exchange, from the system's cryptographic random numbers; on the panel from the generator PSA uses, seeded from the hardware's entropy source, which `esp_random` has only while a radio or the SAR ADC source is on | in memory, until `Split()` or the next try | one exchange |
+| `e` of each side | new for each exchange, from the system's cryptographic random numbers; on the panel from the generator PSA uses, seeded from the hardware's entropy source, which `esp_random` has only while a radio or the SAR ADC source is on. The panel makes no key before that generator was seeded while such a source was on | in memory, until `Split()` or the next try | one exchange |
 | two transport keys | `Split()`: the first for up, the second for down | in memory, until the session ends | both lasting keys, both `e`, the prologue, and one direction |
 
 - **Both identities**: the transport keys come from both static keys, as KK mixes them. The panel id, the pairing id, the service and the version stand in the prologue, which is not in the keys but in the hash both
@@ -221,7 +221,7 @@ The first byte is the version of this contract. A message that starts otherwise,
 - The receiver takes the first part of a session with any `n`, 0 included, and every later one only when its `n` is above the last it took; only then it decrypts. It remembers `n` only after the part decrypted, so a false one moves nothing. Gaps are fine: a lost part stays lost.
 - The highest `n` sent or taken is 2^32 − 1. A side that has used it sends nothing more in this session: the panel starts a new exchange, the service sends `call`. The counters stand in memory only.
 - A part holds one byte, `1` for the first part of a message plus `2` for the last, and then up to `part_down_max` or `part_up_max` bytes of the message; with any other value of that byte it is dropped. The parts of one message have consecutive `n`.
-  A gap throws away what was gathered. A first part throws it away too and begins the new message. A part that is not a first one and continues nothing is dropped.
+  A gap throws away what was gathered. A first part throws it away too and begins the new message. A part that is not a first one and continues nothing is dropped. The first part holds the whole expiry and kind, or it is dropped.
 - The receiver has a largest message: the panel's is `max` in its `hello`, the service's is `message_up_whole_max`. It is checked **before** a part is added; more bytes throw away what was gathered. One message is gathered at a time.
 - **Nothing of a message is acted on, shown or answered before its last part was taken.**
 - A message is `<expiry>.<kind>.<payload>`. Its number, which `re` in an answer repeats, is the `n` of its first part, and names a message of the same session only. Its expiry is judged **when the last part was taken**, before anything is acted on, and what is half gathered is thrown away when its
@@ -236,22 +236,25 @@ The first byte is the version of this contract. A message that starts otherwise,
 - The service's answer is a new session that **waits**, beside the old one. Only one waits for a panel, the newest. The first part from the panel that decrypts in it makes it **the** session and ends the old one; the panel sends `status` at once for that. Until then the service sends nothing in it but the `welcome`.
   So a `hello` sent again or held back by somebody else ends nothing that works, and neither does one from a thief of the MCP key alone (Noise, section 7.7: the first message of KK is open to that).
 - A session that waits longer than `session_wait_s` is wiped.
-- **Both ends find back to one session.** When the service drops a waiting session so, or gets a part from the panel that decrypts neither in the session nor in the waiting one, it sends `call`, at most once in `call_answer_every_s`.
-  And the panel sends `status` again when it got nothing in a new session for `answer_wait_s`, and after a second time without an answer a new `hello`; the service answers every `status` with the kind `heard`.
+- **Both ends find back to one session.** When the service drops a waiting session so, or gets a part from the panel that decrypts neither in the session nor in the waiting one, it sends `call`, at most once in `call_answer_every_s`. A part dropped only because its `n` is not above the last causes none.
+  And the panel sends `status` again when it got nothing in a new session for `answer_wait_s`, and after a second time without an answer a new `hello`; the service answers every `status` with the kind `heard`, after a pending `end-approval`.
 - The panel's old session goes with the first good `welcome`.
 - **A new session, for whatever reason, ends what was open in the old one**, on both sides: every question, every design that waits, every message half gathered. Nothing of it is answered, drawn or sent later, and a press on a question of the old one does nothing.
   What is on the glass, the trust and an approval stay as they are.
 - After a lost connection, a restart or a new version on either side there is no session: nothing is resumed, and a new exchange starts. After a lost connection the panel dials again after `reconnect_first_s`, doubling to `reconnect_max_s` with some randomness, so that a returning entry is not met by every panel at once.
-- The panel starts a new exchange also when a session is older than `session_max_s`, at a moment when no question is open; the service ends a session one hour older than that. So a stolen transport key opens a day at most.
+- The panel starts a new exchange also when a session is older than `session_max_s`, at a moment when no question is open.
+  Each side ends and wipes a session one hour after `session_max_s`, the panel too, whether or not a new one stands; the age is measured on a clock that cannot be set back. So a stolen transport key opens a day at most.
 - `{"no":…}` in `welcome` says why there is no session, and gives none; the panel shows it, keeps its own trust as it was, and tries again after `reconnect_max_s`. The reasons are `clock`, and `trust_ended` as long as the service still has the MCP key. Without that key the service is silent, and the panel's own end holds.
-- `call` asks for a new `hello`: when the service lost its sessions or its own connection to the entry, and in the two cases above. After such a loss it counts a panel as not connected until it hears it. `call` is **not authenticated**: a panel answers with at most one `hello` in `call_answer_every_s`, and its
+  A `no` ends and displaces no session at the service, running or waiting. On the panel it does not count as a good `welcome`: an old session goes on until its own end. After `clock` the panel asks for network time again before its next `hello`.
+- `call` asks for a new `hello`: when the service lost its sessions or its own connection to the entry, and in the two cases above. After such a loss it counts a panel as not connected until it hears it.
+  While the service has no session for a panel whose trust it holds as running and which is not switched off, it repeats `call` after `call_answer_every_s`, doubling to `reconnect_max_s`, until a session stands. `call` is **not authenticated**: a panel answers with at most one `hello` in `call_answer_every_s`, and its
   session goes on until a good `welcome` came. A false one costs an exchange, and with it a question that was open: whoever runs the entry can stop a message anyway.
 - **A login that is refused** (CONNACK 4 or 5) is no proof of anything, since the entry says it. A panel whose pairing was once in use keeps it, says on its AI page that the service does not know it, and dials again after `reconnect_max_s`; only its own end, a person at the panel or `remove` in a session drops the pairing. The two exceptions are in
-  sections 2 and 5: before its first session, and when all it has left to say is a `release`.
+  sections 2 and 5: before its first good message from the service in a session, which the panel stores as having happened, and when all it has left to say is a `release`.
 
 ### Wiping
 - Each `e`, the chaining key and the handshake hash: as soon as `Split()` is done, the exchange fails or a new one starts.
-- The transport keys on the panel: when its connection to the entry is lost, a new session begins, or the trust, the pairing or the account connection ends, and at Off.
+- The transport keys on the panel: when its connection to the entry is lost, a new session begins, the session is too old (above), or the trust, the pairing or the account connection ends, and at Off.
 - The transport keys in the service, which is not told when a panel leaves the entry: when a newer session took over, a waiting one ran out, the session is too old (above), its own connection to the entry is lost, or the pairing ends or is switched off.
 - The link key: from storage, when the pairing ends in any way (section 5). The MCP key: the same, from the store.
 - Wiping means overwriting in a way the compiler keeps (`mbedtls_platform_zeroize` on the panel). In the service's language a copy may stay in memory until it is reused; it writes no session key to disk, a log or an error text.
@@ -326,8 +329,9 @@ Pairing lets an agent **ask** to show a design; it shows none by itself. The ans
   and Off remove it from the glass, and the panel forgets a design held for Undo that was drawn under it; at its own end it stays, still, and the band says that the approval has ended.
 - The service stops designs of that connection the moment the person ends the approval on the account page, whether the panel is connected or not. It keeps the `end-approval`
   until the panel's `status` no longer names the approval, sends it before anything else in each new session, and the page says that the panel has not heard it yet.
-- A store set back to an older copy has forgotten ends. So the service writes beside its store, where a copy of the store does not reach, a number that only grows, and compares both at its start. When the store is older it opens no session
-  before the account service has confirmed the pairing's row, and sends `end-approval` for every approval a `status` names.
+- A store set back to an older copy has forgotten ends. So the service writes beside its store, where a copy of the store does not reach, a number that only grows, and compares both at its start. It is raised before every write that ends something (an approval, a sign-in, a trust, a pairing), first beside the store, then in it, and only then is the end confirmed to anybody.
+  If the two differ or one is missing, the store counts as older: the service then opens no session before the account service has confirmed the pairing's row, and sends `end-approval` for an approval named in the first `status` of each pairing after that start;
+  the pairing is then marked as done in the store.
 - Its end is a time on the clock, and beside it the powered hours are counted down in storage: each hour is taken off **before** it is used, so a restart costs up to
   an hour and never gives one. Beside each approval the panel stores the latest time it has seen since the press, with each of these writes. It moves that
   time on only when a good message's expiry agrees with the clock (section 3), so one false network time locks nothing for good, and it starts anew at the next press. While the clock is
@@ -422,8 +426,7 @@ on the panel and give the code), `code_wrong`, `code_expired`, `limited` with `r
 - Whoever steals an MCP key, and can reach the entry as the service, is the service to that one panel: they can ask to show designs, under an approval show them, read taps and what is typed, and send `remove`, until the end, Off or Unpair.
 - Whoever steals a link key, knows the MCP key's public half and the pairing id, and can publish on the panel's up topic, is that panel to the service: they read the designs sent to it, send false taps and a false `until`, and take the place of the real one. It gives nothing on the panel itself, and past
   sessions stay closed. All of it stands in the panel's storage, so whoever holds the panel and can read its flash has it.
-- **Whoever runs the entry and learns a code while it works can sit between the two ends of a pairing**: one exchange with each. The check digits do not show it, since four digits can be hit by trying. Such a person would then read and change everything until the access ends. The entry belongs to the same operator as the service,
-  which can do all of that anyway; nobody else gets there.
+- **Whoever runs the entry and learns a code while it works can sit between the two ends of a pairing**: one exchange with each. The check digits do not show it, since four digits can be hit by trying. Such a person would then read and change everything until the access ends.
 - The service gets the code, so a hostile service could pair the panel and show another account's name.
 - A session proves which panel sent a tap's report, not that a finger made it, when the panel's own firmware is replaced.
 - **While an approval runs, whoever has taken over the account or that AI connection can put designs of their choice on this panel**, false or alarming ones too, and
