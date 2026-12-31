@@ -16,7 +16,7 @@ A screen, a tap or a command can reach a home from the lumilang.ai site, a conne
 - no permission to control is written down on either side, in Home Assistant, a panel or the cloud, a backup included; a grant's id in the cloud (HA-53) permits nothing; a search of the stored files after an approval and after a confirmation (HA-103) finds none, and after a restart nothing is allowed (test)
 - someone holding another person's cloud login, or the whole cloud, gains no control of a home: a test plays a hostile hub that knows every id and credential the cloud keeps, and with no approval running no service is called
 - no broker login of a public service may write a panel's control line (a check of the broker's rights in CI); a panel that Home Assistant set up is controlled from the cloud only through that Home Assistant (test)
-- a panel without Home Assistant takes nothing from the cloud that controls it or the home; it shows an AI's screens and reports taps on them only after its person said yes on its own glass (SEC-41, SEC-44, test)
+- a panel without Home Assistant takes nothing from the cloud that controls it or the home; it shows an AI's screens and reports taps on them only after its person said yes on its own glass (SEC-41, SEC-44, test), for one design or for a time (SEC-71)
 - what opens the home asks for its own confirmation under a running approval too, and only a finger on the glass answers it, never a touch sent from afar or an answer from outside the home (HA-103, test)
 
 ## note
