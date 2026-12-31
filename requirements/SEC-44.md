@@ -10,7 +10,6 @@ A paired AI can be misled, and its account can be taken over. It must not reach 
 - a paired AI reaches no settings, Wi-Fi, network or Bluetooth tool, log, script, other screen or home device, and cannot extend access (test of each)
 - device control by an AI goes only through Home Assistant's own link for an AI, never through this pairing (surface test)
 - a paired AI's design is drawn only as a person at the panel allowed it: this one, or this AI's designs for a time (SEC-71, test)
-- proposed: a design that carries a script, or that has the panel load anything from the network, is refused (host test)
 - proposed: what a panel sends up is typed and limited to the controls the AI drew, with names of a fixed character set and length, and is marked to the AI as untrusted data (test: a panel sending invented controls, long names and instructions in values)
 - camera pictures never reach the AI (test)
 - proposed: each further tool is switched on separately on the panel, and only after it is judged against the rule that published images carry no debug capability (review)

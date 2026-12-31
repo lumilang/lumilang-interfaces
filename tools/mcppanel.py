@@ -168,6 +168,10 @@ def pairing_id(secret):
     return mac(bytes.fromhex(secret), b"mcp-pairing").hex()[:32]
 
 
+def check_digits(secret):
+    return f"{int.from_bytes(mac(bytes.fromhex(secret), b'mcp-check')[:8], 'big') % 10000:04}"
+
+
 # --- frames
 
 def signed_text(direction, panel, pairing, session, rest):
@@ -194,7 +198,7 @@ def frame_take(public, direction, panel, pairing, session, last, now, frame):
         return None
     sequence, expiry, kind = int(parts[3]), int(parts[4]), parts[5].decode()
     known = VALUES["kinds"][direction].get(kind)
-    if known and known["session"] != bool(session):
+    if (known["session"] if known else True) != bool(session):
         return None
     in_order = last < sequence <= SEQUENCE_MAX if session else sequence == 0
     if not in_order or not expiry_good(direction, kind, expiry, now):
@@ -252,6 +256,7 @@ ANSWERS = {
     "exchange": lambda q: exchange(q["code"], q["panel_nonce"], server_text(q["service"], q["window"], q["account"]), q["panel_nonce"],
                                    q["server_nonce"], q["server_scalar"], q["panel_scalar"]),
     "tag": lambda q: tag(q["secret"], q["label"], q["text"].encode()),
+    "check_digits": lambda q: check_digits(q["secret"]),
     "pairing_id": lambda q: pairing_id(q["secret"]),
     "offer_open": lambda q: offer_open(q["secret"], q["offer"]),
     "bind": lambda q: verify(q["public"], bind_text(q["panel_nonce"], q["server_nonce"], q["public"]), q["signature"]),
@@ -313,17 +318,20 @@ def questions():
     add("another account gives another secret", "exchange", **{**run, "account": "a1b2c3d4e5f60719"})
     add("another nonce of the panel gives another secret", "exchange", **{**run, "panel_nonce": "00" * 16})
     pairing = add("the pairing's id", "pairing_id", secret=secret)
+    add("the digits both sides show", "check_digits", secret=secret)
     signature = sign(panel_key, bind_text(**nonces, public=panel_public))
     add("the panel's key signed this exchange", "bind", public=panel_public, signature=signature, **nonces)
     add("not another exchange", "bind", public=panel_public, signature=signature, **{**nonces, "server_nonce": "00" * 16})
     add("not under another key", "bind", public=other_public, signature=signature, **nonces)
     offer = {"v": 2, "pairing": pairing, "panel": panel, "mcp": mcp_public, "password": b64(hashlib.sha256(b"made-up password").digest()),
-             "label": "A*****", "trust": 604800}
+             "label": "Ada Example", "trust": 604800}
     sealed = offer_seal(secret, json.dumps(offer, separators=(",", ":")))
     add("the service's offer", "offer_open", secret=secret, offer=sealed)
     add("a changed offer", "offer_open", secret=secret, offer=sealed[:-1] + ("0" if sealed[-1] != "0" else "1"))
-    add("the panel's answer: allowed", "tag", secret=secret, label="mcp-answer", text=f"allow.{NOW + 604800}")
-    add("the panel's answer: refused", "tag", secret=secret, label="mcp-answer", text="refuse.0")
+    add("the panel's answer: allowed", "tag", secret=secret, label="mcp-answer", text=f"allow.{NOW + 604800}.-.-")
+    add("the panel's answer: allowed, and another account left", "tag", secret=secret, label="mcp-answer",
+        text=f"allow.{NOW + 604800}.{panel_id(mcp_public)}.{hashlib.sha256(b'a release frame').hexdigest()}")
+    add("the panel's answer: refused", "tag", secret=secret, label="mcp-answer", text="refuse.0.-.-")
     add("the service bound the key", "tag", secret=secret, label="mcp-bound", text="ok")
     add("the panel's key and signature, bound to the code", "tag", secret=secret, label="mcp-share", text=panel_public + "." + signature)
 
@@ -362,6 +370,8 @@ def questions():
         frame=frame_make(other_key, "dn", **down, sequence=1, kind="screen", payload="{}"))
     add("a kind only a connection may carry, sent without one", "frame_take", **{**here, "session": ""},
         frame=frame_make(mcp_key, "dn", **{**down, "session": ""}, sequence=0, kind="screen", payload="{}"))
+    add("a kind this version does not know, sent without a connection", "frame_take", **{**here, "session": ""},
+        frame=frame_make(mcp_key, "dn", **{**down, "session": ""}, sequence=0, kind="newer", payload="{}"))
     add("a hello inside a connection", "frame_take", **take_up, session=session, last=0,
         frame=frame_make(panel_key, "up", **down, sequence=1, kind="hello", payload="{}"))
     add("a signature valid for longer than a frame may be", "frame_take", **here,
@@ -369,8 +379,8 @@ def questions():
     add("a kind this version does not know is still a good frame, answered unknown_kind", "frame_take", **here,
         frame=frame_make(mcp_key, "dn", **down, sequence=3, kind="newer", payload="{}"))
     add("an unsigned message", "frame_take", **here, frame=b'{"type":"label"}')
-    add("the end of an approval, which no message can give", "frame_take", **here,
-        frame=frame_make(mcp_key, "dn", **down, sequence=6, kind="end-approval", payload="{}"))
+    add("a message that ends an approval", "frame_take", **here,
+        frame=frame_make(mcp_key, "dn", **down, sequence=6, kind="end-approval", payload='{"agent":"5f3c2b1a99887766554433221100aabb"}'))
     add("a request beyond screens is a good frame, answered unknown_kind", "frame_take", **here,
         frame=frame_make(mcp_key, "dn", **down, sequence=4, kind="tool", payload='{"tool":"panel_net_ping","args":{"host":"192.0.2.7"}}'))
     add("a release, good for 30 days", "frame_take", **take_up, session="", last=0,
