@@ -31,8 +31,18 @@
     {"id": "design-4", "req": "SEC-44", "what": "Undo brings the design before back", "service": "an undo is told to the connection whose design the panel took", "panel": null, "note": "waits for the decision on what Undo does"},
     {"id": "design-5", "req": "SEC-44", "what": "nothing but designs passes: no setting, firmware or network", "service": "the tools exist for a signed-in person only", "panel": null},
     {"id": "whole-1", "req": "SEC-44", "what": "an assistant's call, through the service, to the picture on an emulated panel", "service": "from no code to a screen", "panel": null},
-    {"id": "fuzz-1", "req": "SEC-45", "what": "any bytes at everything that reads bytes from outside, for a fixed time", "service": "whatever bytes arrive", "panel": null},
+    {"id": "fuzz-1", "req": "SEC-45", "what": "any bytes at everything that reads bytes from outside, for a fixed time", "service": "whatever bytes arrive, nothing throws", "panel": null},
     {"id": "off-1", "req": "SEC-47", "what": "AI switched off on the panel stays off until a press on its glass", "service": "AI switched off on the panel", "panel": null},
-    {"id": "trust-1", "req": "SEC-43", "what": "access ends by itself, and nothing but the person at the panel moves that end", "service": "the end of trust: nothing is signed", "panel": null}
+    {"id": "trust-1", "req": "SEC-43", "what": "access ends by itself, and nothing but the person at the panel moves that end", "service": "the end of trust: nothing is signed", "panel": null},
+    {"id": "session-5", "req": "SEC-45", "what": "the disk or the volume beside the store fails while something ends", "service": "fails while an approval ends", "panel": null},
+    {"id": "session-6", "req": "SEC-45", "what": "a failure between the two counts of ends is found at the next start", "service": "is not hidden by the next one that is written", "panel": null},
+    {"id": "session-7", "req": "SEC-45", "what": "after the store was set back every AI connection signs in again", "service": "a store set back to an older copy", "panel": null},
+    {"id": "session-8", "req": "SEC-45", "what": "an entry that closes with writes still open holds nothing up", "service": "an entry that never says how a write ended", "panel": null},
+    {"id": "session-9", "req": "SEC-45", "what": "a session's age does not follow the clock on the wall", "service": "a session's age is not measured by the clock", "panel": null},
+    {"id": "session-10", "req": "SEC-45", "what": "a panel that repeats itself without end holds nobody up", "service": "a panel that repeats its status writes nothing", "panel": null},
+    {"id": "pair-11", "req": "SEC-45", "what": "the same panel and account pair again: the old pairing has ended", "service": "a new pairing of the same panel by the same account", "panel": null},
+    {"id": "pair-12", "req": "SEC-43", "what": "removed on the account page, and the account deleted", "service": "a deleted account leaves nothing", "panel": null},
+    {"id": "approval-9", "req": "SEC-71", "what": "an AI signed out while the disk fails is served no more", "service": "fails while a sign-in ends", "panel": null},
+    {"id": "fuzz-2", "req": "SEC-45", "what": "anything a paired panel can say in its session, for a fixed time", "service": "whatever a paired panel says in its session", "panel": null}
   ]
 }

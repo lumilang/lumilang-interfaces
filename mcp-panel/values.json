@@ -17,6 +17,7 @@
     "design_ask_gap_s": 60,
     "design_asks_in_a_row": 3,
     "screens_per_minute": 6,
+    "statuses_per_minute": 30,
     "states_per_second": 5,
     "shown_name_max": 40,
     "approval_days": [1, 3, 7],
