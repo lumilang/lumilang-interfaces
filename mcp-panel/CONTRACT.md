@@ -7,6 +7,7 @@ client certificates and requests beyond screens; SEC-44 and SEC-45 decided again
 
 - `values.json` holds every number, message kind and reason. Entries under `proposed` may still change, so
   each side keeps them in one place. Names in `code font` below that end in `_s`, `_ms` or `_max` are entries there.
+- `suite.json` lists what has to be tested on each side, and where a test is missing; `../vectors/mcp-session.json` holds the session cases both sides run.
 - `../vectors/mcp-panel.json` holds the test vectors, `../tools/mcppanel.py` is the reference that makes and checks
   them. **Both sides run the vectors in their own tests**, either by reading the file or with
   `python3 tools/mcppanel.py check --with "<your program>"`.
@@ -237,7 +238,7 @@ The first byte is the version of this contract. A `hello` or `welcome` has at mo
   So a `hello` sent again or held back by somebody else ends nothing that works, and neither does one from a thief of the MCP key alone (Noise, section 7.7: the first message of KK is open to that).
 - A session that waits longer than `session_wait_s` is wiped.
 - **Both ends find back to one session.** When the service drops a waiting session so, or gets a part from the panel that decrypts neither in the session nor in the waiting one, it sends `call`, at most once in `call_answer_every_s`. A part dropped only because its `n` is not above the last causes none.
-  And the panel sends `status` again when it got nothing in a new session for `answer_wait_s`, and after a second time without an answer a new `hello`; the service answers every `status` with the kind `heard`, after a pending `end-approval`.
+  And the panel sends `status` again when it got nothing in a new session for `answer_wait_s`, and after a second time without an answer a new `hello`; the service answers every `status` with the kind `heard`, after a pending `end-approval`. It takes `statuses_per_minute` of them from a panel and passes over the rest, so a panel sends fewer, and its last state always.
 - The panel's old session goes with the first good `welcome`.
 - **A new session, for whatever reason, ends what was open in the old one**, on both sides: every question, every design that waits, every message half gathered. Nothing of it is answered, drawn or sent later, and a press on a question of the old one does nothing.
   What is on the glass, the trust and an approval stay as they are.
@@ -329,8 +330,8 @@ Pairing lets an agent **ask** to show a design; it shows none by itself. The ans
   and Off remove it from the glass, and the panel forgets a design held for Undo that was drawn under it; at its own end it stays, still, and the band says that the approval has ended.
 - The service stops designs of that connection the moment the person ends the approval on the account page, whether the panel is connected or not. It keeps the `end-approval`
   until the panel's `status` no longer names the approval, sends it before anything else in each new session, and the page says that the panel has not heard it yet.
-- A store set back to an older copy has forgotten ends. So the service writes beside its store, where a copy of the store does not reach, a number that only grows, and compares both at its start. It is raised before every write that ends something (an approval, a sign-in, a trust, a pairing), first beside the store, then in it, and only then is the end confirmed to anybody.
-  If the two differ or one is missing, the store counts as older: the service then opens no session before the account service has confirmed the pairing's row, and sends `end-approval` for an approval named in the first `status` of each pairing after that start;
+- A store set back to an older copy has forgotten ends. So the service writes beside its store, where a copy of the store does not reach, a number that only grows, and compares both at its start. It is raised before every write that ends something (an approval, a sign-in, a trust, a pairing), first beside the store, then in it, and only then is the end confirmed to anybody. When either write fails, the numbers stay unlike until the next start.
+  If the two differ or one is missing, the store counts as older: the service then opens no session before the account service has confirmed the pairing's row, and sends `end-approval` for an approval named in the first `status` of each pairing after that start, and ends every AI connection it holds, so each signs in again;
   the pairing is then marked as done in the store. At that start the service first marks every pairing as not yet done, in the store, and only then sets both numbers to one new value above either; a pairing's mark outlasts further starts.
 - Its end is a time on the clock, and beside it the powered hours are counted down in storage: each hour is taken off **before** it is used, so a restart costs up to
   an hour and never gives one. Beside each approval the panel stores the latest time it has seen since the press, with each of these writes. It moves that
