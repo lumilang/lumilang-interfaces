@@ -2,7 +2,7 @@
 
 An AI agent signs in to the MCP service with a person's account and asks it to show a screen on that
 person's panel. The panel has no home server; it reaches the service through the panel entry at `lumilang.ai`, which neither of
-them trusts. This file is what both sides build against. Version 3; status: draft for review, nothing speaks it yet; `values.json`, the vectors and the reference are still version 2 and follow after the review. Version 2 signed every message with P-256 keys and left what goes to the panel readable at the entry; version 1 had a broker of its own with
+them trusts. This file is what both sides build against. Version 3; status: draft for review, nothing speaks it yet. Version 2 signed every message with P-256 keys and left what goes to the panel readable at the entry; version 1 had a broker of its own with
 client certificates and requests beyond screens; SEC-44 and SEC-45 decided against both, and no released panel spoke it.
 
 - `values.json` holds every number, message kind and reason. Entries under `proposed` may still change, so
@@ -331,7 +331,7 @@ Pairing lets an agent **ask** to show a design; it shows none by itself. The ans
   until the panel's `status` no longer names the approval, sends it before anything else in each new session, and the page says that the panel has not heard it yet.
 - A store set back to an older copy has forgotten ends. So the service writes beside its store, where a copy of the store does not reach, a number that only grows, and compares both at its start. It is raised before every write that ends something (an approval, a sign-in, a trust, a pairing), first beside the store, then in it, and only then is the end confirmed to anybody.
   If the two differ or one is missing, the store counts as older: the service then opens no session before the account service has confirmed the pairing's row, and sends `end-approval` for an approval named in the first `status` of each pairing after that start;
-  the pairing is then marked as done in the store.
+  the pairing is then marked as done in the store. At that start the service first marks every pairing as not yet done, in the store, and only then sets both numbers to one new value above either; a pairing's mark outlasts further starts.
 - Its end is a time on the clock, and beside it the powered hours are counted down in storage: each hour is taken off **before** it is used, so a restart costs up to
   an hour and never gives one. Beside each approval the panel stores the latest time it has seen since the press, with each of these writes. It moves that
   time on only when a good message's expiry agrees with the clock (section 3), so one false network time locks nothing for good, and it starts anew at the next press. While the clock is
@@ -367,7 +367,7 @@ panel judges the text it was sent: neither relies on the other. Without Home Ass
   panel's own way back and home; no `components`: parts are written out before sending. `members_refused` stand nowhere.
 - **Elements**: `kinds`, by `type`, wherever they stand: in rows, overlays and drawings too. An `input` takes `input_kinds`; a design never asks for a password or a PIN.
 - **Actions**: `actions`. `emit` reaches the service only; `set` writes the design's own state. Beside them an action may carry a movement, `action_looks`. No `nav`, and no `emit` whose
-  name is or starts with one of `verbs_refused`, under which a panel's own pages move; a name put together from values begins with a fixed part and a dot (`pick.{.key}`).
+  name is one of `verbs_refused`, or starts with one of them that ends in a dot, under which a panel's own pages move; a name put together from values begins with a fixed part and a dot (`pick.{.key}`).
 - **A picture** is an icon's name (`icon_name`), a choice between names that all stand in the document, or pixels inline as `data`. No link, no content hash, and **no value**:
   neither `state` nor anything a panel or a home reports ever becomes a picture's source, since asking for it would carry the value out.
 - **Icons** may come with the document (`icons.pushed`, inline `data`), never from a `provider`.
