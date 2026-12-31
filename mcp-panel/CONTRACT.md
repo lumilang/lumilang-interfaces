@@ -328,7 +328,7 @@ panel judges the text it was sent: neither relies on the other. Without Home Ass
   panel's own way back and home; no `components`: parts are written out before sending. `members_refused` stand nowhere.
 - **Elements**: `kinds`, by `type`, wherever they stand: in rows, overlays and drawings too. An `input` takes `input_kinds`; a design never asks for a password or a PIN.
 - **Actions**: `actions`. `emit` reaches the service only; `set` writes the design's own state. Beside them an action may carry a movement, `action_looks`. No `nav`, and no `emit` whose
-  name is or starts with one of `verbs_refused`, under which a panel's own pages move; a name put together from values begins with a fixed part and a dot (`pick.{.key}`).
+  name is one of `verbs_refused`, or starts with one of them that ends in a dot, under which a panel's own pages move; a name put together from values begins with a fixed part and a dot (`pick.{.key}`).
 - **A picture** is an icon's name (`icon_name`), a choice between names that all stand in the document, or pixels inline as `data`. No link, no content hash, and **no value**:
   neither `state` nor anything a panel or a home reports ever becomes a picture's source, since asking for it would carry the value out.
 - **Icons** may come with the document (`icons.pushed`, inline `data`), never from a `provider`.
