@@ -70,6 +70,16 @@
     "pairing_message_max": 2048,
     "handshake_frame_max": 1024
   },
+  "design": {
+    "top": ["_", "lumilang", "id", "classes", "components", "icons", "globals", "root", "layers", "on", "still"],
+    "kinds": ["box", "row", "col", "spacer", "label", "button", "arc", "bar", "slider", "toggle", "scale", "line", "polygon", "image", "repeat", "shapes", "input", "path", "cuboid", "prism", "extrusion", "face", "polyline"],
+    "input_kinds": ["text", "number", "select", "segmented", "multiselect"],
+    "actions": ["emit", "set"],
+    "action_looks": ["$", "expr", "direction", "debounce", "throttle", "duration", "timing-function", "repeat", "alternate", "arc-color", "background-color", "background-opacity", "border-color", "border-radius", "color", "opacity", "rotate", "scale", "tint", "track-color"],
+    "verbs_refused": ["nav.", "sys.", "home", "exit", "quit"],
+    "globals": ["g.time."],
+    "icon_name": "^(mdi:)?[A-Za-z0-9_-]{1,64}$"
+  },
   "kinds": {
     "dn": {
       "welcome": {"session": false}, "no": {"session": false}, "call": {"session": false}, "screen": {"session": true}, "state": {"session": true}, "clear": {"session": true}, "end-approval": {"session": true}, "ask-renew": {"session": true}, "remove": {"session": true}
