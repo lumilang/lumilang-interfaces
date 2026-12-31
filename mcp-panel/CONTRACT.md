@@ -7,6 +7,7 @@ client certificates and requests beyond screens; SEC-44 and SEC-45 decided again
 
 - `values.json` holds every number, message kind and reason. Entries under `proposed` may still change, so
   each side keeps them in one place. Names in `code font` below that end in `_s`, `_ms` or `_max` are entries there.
+- `suite.json` lists what has to be tested on each side, and where a test is missing; `../vectors/mcp-session.json` holds the session cases both sides run.
 - `../vectors/mcp-panel.json` holds the test vectors, `../tools/mcppanel.py` is the reference that makes and checks
   them. **Both sides run the vectors in their own tests**, either by reading the file or with
   `python3 tools/mcppanel.py check --with "<your program>"`.

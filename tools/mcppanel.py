@@ -24,6 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VECTORS = ROOT / "vectors" / "mcp-panel.json"
+SESSIONS = ROOT / "vectors" / "mcp-session.json"
 KK_VECTORS = ROOT / "vectors" / "noise-kk.json"
 VALUES = json.loads((ROOT / "mcp-panel" / "values.json").read_text())
 FIELD, CURVE_A = 2**255 - 19, 486662
@@ -647,6 +648,10 @@ def right(row, given):
 
 
 def check(command):
+    faults = suite_faults()
+    if faults:
+        print("mcppanel: " + "\nmcppanel: ".join(faults))
+        return 1
     rows = cases()
     if not VECTORS.is_file() or VECTORS.read_text() != document(rows):
         print("mcppanel: vectors/mcp-panel.json differs from what this reference computes")
@@ -678,9 +683,30 @@ def check(command):
     return 1 if wrong else 0
 
 
+SUITE = ROOT / "mcp-panel" / "suite.json"
+
+
+def suite_faults():
+    """The list of tests names requirements that exist, and every shared session case belongs to one."""
+    known = {path.stem for path in (ROOT / "requirements").glob("*.md")}
+    items = json.loads(SUITE.read_text())["items"]
+    named = [(item["id"], item["req"]) for item in items] + [(case["shows"], case["req"]) for case in json.loads(SESSIONS.read_text())["cases"]]
+    faults = [f"{name}: no requirement {req}" for name, req in named if req not in known]
+    ids = [item["id"] for item in items]
+    return faults + [f"{one} is in the list twice" for one in sorted({one for one in ids if ids.count(one) > 1})]
+
+
+def gaps():
+    for item in json.loads(SUITE.read_text())["items"]:
+        for side in ("service", "panel"):
+            if side in item and item[side] is None:
+                print(f"{item['id']:<11} {side:<8} {item['req']:<7} {item['what']}{' (' + item['note'] + ')' if 'note' in item else ''}")
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("do", choices=["check", "write", "answer"])
+    parser.add_argument("do", choices=["check", "write", "answer", "gaps"])
     parser.add_argument("--with", dest="command")
     given = parser.parse_args()
     if given.do == "write":
@@ -688,6 +714,8 @@ def main():
     elif given.do == "answer":
         for line in sys.stdin:
             print(json.dumps({"out": answer(json.loads(line))}), flush=True)
+    elif given.do == "gaps":
+        return gaps()
     else:
         return check(given.command)
     return 0
