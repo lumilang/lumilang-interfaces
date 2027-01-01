@@ -9,6 +9,7 @@ run. Plain asserts, no pytest, runs in a tinylab: `python3 tools/test_reqtrace.p
 
 @req REG-1
 """
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -584,6 +585,14 @@ def test_shared_register_rules():
         reqtrace.REPOSITORY, reqtrace.IS_SHARED, reqtrace.TRACES_CODE, reqtrace.load_block = kept
 
 
+def test_contract_numbers():
+    """contracts/: the numbers, the releases and the vectors hold the rules, and nothing is taken back since main (contracts.py)."""
+    tool = [sys.executable, str(Path(__file__).resolve().parent / "contracts.py")]
+    for args in (["selftest"], ["check"], ["check", "--base", "origin/main"]):
+        done = subprocess.run([*tool, *args], capture_output=True, text=True)
+        ok(done.returncode == 0, f"contracts.py {' '.join(args)}: {done.stdout}{done.stderr}")
+
+
 def main():
     test_shared_register_rules()
     test_split_and_prove()
@@ -601,6 +610,7 @@ def main():
     test_vendored_copy_is_not_stray()
     test_scan_reaches_build_files()
     test_register_shape()
+    test_contract_numbers()
     print(f"ok — {checks} checks")
 
 

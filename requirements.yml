@@ -1652,7 +1652,7 @@ requirements:
     text: requirements/PLG-182.md
 
   - id: PRO-1
-    title: Versioned handshake and capability manifest
+    title: A panel and a server of different ages go on working together, and each knows what the other speaks
     status: next
     kind: constraint
     projects: [panel, server]

@@ -1,31 +1,24 @@
-# PRO-1 — Versioned handshake and capability manifest
+# PRO-1 — A panel and a server of different ages go on working together, and each knows what the other speaks
 
 ## need
 
-Deployed firmware cannot be changed, so one server must drive several
-firmware generations. The device announces protocol version, panel
-geometry, verbs and limits; the server composes for what it is told.
+Panels update themselves, and a home updates when a person gets to it. So a new panel meets an old server and, for a while, an old
+panel a new one. Released firmware cannot be changed: one server must serve several generations of it. Neither side may lose its pairing
+or its screen because the other was updated first, and where something is missing the person hears which part needs an update.
 
 ## accepts
 
-- the first message from the device carries a protocol version
-- the server can determine the panel size without prior knowledge
-- the manifest names the verbs the device accepts and its limits — frame size, subject count, free widget pool
+- a panel's `up/announce` keeps `"v":1` and may name `"home":[oldest,newest]`, the range of the contract `home-panel` it speaks; a panel
+  that names none, or something that is no range, speaks 1 (`vectors/announce.json`, run by every server)
+- a server ignores a field it does not know, and offers a panel it shares no number with (same vectors)
+- abilities inside a number are named (`caps`, DEV-18), so a server sends them only to a panel that has them
+- `contracts/contracts.json` names every number, and what each release speaks; a number, a release or a frozen message taken back fails
+  (`tools/contracts.py check`)
+- a change is tried with the last release of the other side before it is merged (lumilang-homeassistant `scripts/versions_e2e.py`)
+- what a part says about its version never switches a protection off
+- when two parts share no number, the last screen stays, and the update that solves it still works (OTA-24)
 
 ## note
 
-`ui-client/` was deleted on 2026-09-04 and this entry's only marker — the
-`send_hello()` that opened the reference client's session — went with it.
-
-Panel sends no first message. It reads a manifest rather than announcing
-one: `panel_ota.c` fetches the published manifest hourly and
-installs any image whose version differs (OTA-3). Nothing in `panel/main/`
-carries a protocol version, announces the panel's geometry, or lists the
-verbs it accepts and their limits.
-
-The composition runs the other way round today, and that is the finding
-rather than an omission: a set is composed for a known target before the
-image exists (`plugin/plugc.py`), and the panel takes the image. Driving
-several firmware generations from one server — the `need` above — is the
-problem this arrangement has not had to solve yet, because there is no
-server. `projects.server` still says `code: none yet`.
+`contracts/README.md` is the rule for people who change one of the sides. Nothing speaks a second number yet. Not built: a panel that
+keeps its firmware while its home is too old for the next one.

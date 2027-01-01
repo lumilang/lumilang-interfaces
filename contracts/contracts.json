@@ -1,0 +1,100 @@
+{
+ "about": "Which contract numbers exist, which release speaks which, and what no number may change. README.md says the rule.",
+ "contracts": {
+  "home-panel": {
+   "between": ["panel", "Home Assistant integration"],
+   "what": "the topics under disp/<id>/ and their messages",
+   "numbers": [1]
+  },
+  "design-format": {
+   "between": ["a design", "the engine that draws it"],
+   "what": "the design's `lumilang` number",
+   "numbers": [1]
+  }
+ },
+ "frozen": {
+  "up/announce": {
+   "v": "always 1",
+   "id": "the panel",
+   "fw": "its firmware version",
+   "home": "[oldest, newest] of home-panel; absent: [1, 1]"
+  },
+  "dn/update": "the http(s) address of a signed manifest, under 240 bytes: check it once now",
+  "up/update": "<percent> <state>: each step of that, or why it stopped"
+ },
+ "releases": {
+  "panel": {
+   "firmware-20261228-3b4c99ecc6ff": {
+    "home-panel": [1, 1],
+    "design-format": [1, 1],
+    "abilities": []
+   },
+   "firmware-20261228-88a78d4fbb4f": {
+    "home-panel": [1, 1],
+    "design-format": [1, 1],
+    "abilities": []
+   },
+   "firmware-20261228-8f57727ec8a5": {
+    "home-panel": [1, 1],
+    "design-format": [1, 1],
+    "abilities": []
+   },
+   "firmware-20261230-85519c06b25b": {
+    "home-panel": [1, 1],
+    "design-format": [1, 1],
+    "abilities": ["setup_tsck"]
+   },
+   "firmware-20261230-343ea2bdde98": {
+    "home-panel": [1, 1],
+    "design-format": [1, 1],
+    "abilities": ["setup_tsck"]
+   },
+   "firmware-20261230-b6d9150f3bf0": {
+    "home-panel": [1, 1],
+    "design-format": [1, 1],
+    "abilities": ["setup_tsck"]
+   },
+   "firmware-20261230-7b44187b5741": {
+    "home-panel": [1, 1],
+    "design-format": [1, 1],
+    "abilities": ["setup_tsck"]
+   },
+   "firmware-20261231-878b08d3b060": {
+    "home-panel": [1, 1],
+    "design-format": [1, 1],
+    "abilities": ["setup_tsck"]
+   },
+   "firmware-20270101-03d90d58ae06": {
+    "home-panel": [1, 1],
+    "design-format": [1, 1],
+    "abilities": ["setup_tsck", "trend"]
+   }
+  },
+  "integration": {
+   "v0.4.4": {
+    "home-panel": [1, 1]
+   },
+   "v0.4.5": {
+    "home-panel": [1, 1]
+   },
+   "v0.4.6": {
+    "home-panel": [1, 1]
+   },
+   "v0.4.7": {
+    "home-panel": [1, 1]
+   },
+   "v0.4.8": {
+    "home-panel": [1, 1]
+   },
+   "v0.4.9": {
+    "home-panel": [1, 1]
+   },
+   "v0.4.10": {
+    "home-panel": [1, 1]
+   },
+   "v0.4.11": {
+    "home-panel": [1, 1]
+   }
+  }
+ }
+}
