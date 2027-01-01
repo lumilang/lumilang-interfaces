@@ -32,6 +32,7 @@ LumiLang is built across several repositories. Whatever two of them must agree o
 |---|---|
 | [`requirements.yml`](requirements.yml), `requirements/` | The shared requirements register: each entry is a lasting property, its title in the YAML and its need and acceptance in `requirements/<ID>.md`. [Fields](requirements/FIELDS.md). |
 | [`ids.json`](ids.json) | The ids each repository may use. |
+| [`contracts/`](contracts/README.md) | The rule that a change works with the last release of the other side, the contract numbers, and what each release speaks. |
 | [`vectors/`](vectors) | Test vectors that two implementations must answer alike. |
 | [`mcp-panel/`](mcp-panel/CONTRACT.md) | What a panel and the MCP service say to each other. A draft; nothing speaks it yet. |
 | `tools/` | The register tools every LumiLang repository runs. |
