@@ -10,12 +10,12 @@ A person wants the AI they already use to put screens on their own panel, withou
 - the same code works in an AI app and on the website, and a panel added in one is usable from the other without a second code (test)
 - only physical input on the panel (touch, knob or button) confirms a pairing; a tap sent from afar, a broker message, a script or any server answer does not (a test per injection route)
 - proposed: the confirm is a 1 second hold on Allow, and Refuse has the focus first on panels without touch (host test)
-- proposed: the server issues the code: 10 digits, one per opening of the pairing page, valid 10 minutes, burned at its first use whether right or wrong; while the page is closed no code exists (test)
-- proposed: the panel and the account each show two check words for the attempt, and the Allow page names the account by display name and the full domain of its e-mail; a second account sending the same code is refused (test)
+- the code has 10 digits, valid 10 minutes: the first 4 name the panel's pairing page and come from the server, the other 6 are drawn by the panel and reach the server only through the person; three wrong tries end the page; while the page is closed no code exists (test)
+- the Allow page names the account by its display name and shows four check digits, which the AI app or the website shows too; both come out different for another account that typed the same code; the panel gets no e-mail address (test)
 - proposed: the pairing page closes after 15 minutes without input (host test)
 - proposed: a pairing is committed on both sides only when each has the other's signed confirmation; a restart in between leaves the panel either paired or unpaired, never half (host test with a restart at each step)
 - a panel connected to Home Assistant does not pair this way; its pairing page points to connecting the AI in Home Assistant (host test)
 
 ## note
 
-Decided 2026-12-26/27: pairing by a code the panel shows, the same code on the website, a rate limit (SEC-42), only a press on the glass confirms, every device and account presumed hostile. Lines marked "proposed" are recommendations awaiting a decision. Replaces the unmerged certificate-and-CPace draft of 2026-12-26; the `mcp-panel/` contract changes to match before anything is built. SEC-11's rule against a confirm step covers claiming a panel as its owner; this pairing grants an outside AI access, so it keeps the hold.
+Decided 2026-12-26/27: pairing by a code the panel shows, the same code on the website, a rate limit (SEC-42), only a press on the glass confirms, every device and account presumed hostile. Settled 2026-12-31: the ten-digit code, the account's display name and the four check digits. Lines marked "proposed" are recommendations awaiting a decision. Replaces the unmerged certificate-and-CPace draft of 2026-12-26; the `mcp-panel/` contract changes to match before anything is built. SEC-11's rule against a confirm step covers claiming a panel as its owner; this pairing grants an outside AI access, so it keeps the hold.

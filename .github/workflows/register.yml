@@ -23,7 +23,7 @@ jobs:
         run: python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --quiet --disable-pip-version-check --user pyyaml
       - name: The register reader, splitter and formatter hold their tests
         timeout-minutes: 3
-        run: python3 tools/test_reqtrace.py
+        run: python3 tools/test_reqtrace.py && python3 tools/test_includefolder.py
       - name: The conservation check fails on a lost, doubled or changed entry
         timeout-minutes: 3
         run: python3 tools/test_conservation.py

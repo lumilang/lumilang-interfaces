@@ -21,7 +21,8 @@
 
 <p align="center"><sub>Real renders by the LumiLang engine. Tap one to try it in your browser.</sub></p>
 
-> LumiLang is an early preview. These contracts may still change.
+> LumiLang is growing fast, and your feedback shapes it: [tell us](https://github.com/lumilang/lumilang-interfaces/issues) what works and what you would like next.
+> These contracts may still change; every repository pins the version it uses.
 
 ## What it is
 

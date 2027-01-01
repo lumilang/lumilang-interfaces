@@ -2086,6 +2086,15 @@ requirements:
     depends_on: [SEC-11, SEC-41, SEC-43, SEC-44, SEC-45]
     text: requirements/SEC-64.md
 
+  - id: SEC-71
+    title: "On a panel without Home Assistant, a person at the glass allows an AI's design once, or that AI's designs for 1, 3 or 7 days"
+    status: next
+    kind: constraint
+    projects: [panel, server]
+    repositories: [lumilang-firmware, private-server, lumilang-web]
+    depends_on: [SEC-43, SEC-44, SEC-47]
+    text: requirements/SEC-71.md
+
   - id: SRV-9
     title: A board is registered to one account under the id derived from its own key and a certificate for that key
     status: next

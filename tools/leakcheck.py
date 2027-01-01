@@ -169,7 +169,7 @@ def scan_code_text(text, private):
 
 
 def is_register(path):
-    return path == "requirements.yml" or (path.startswith("requirements/") and path.endswith(".md"))
+    return path == "requirements.yml" or (path.startswith("requirements/") and path.endswith((".md", ".yml")))
 
 
 def name_views(path):
