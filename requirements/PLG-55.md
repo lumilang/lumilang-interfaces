@@ -7,8 +7,7 @@ no socket opens on the host tier or Android POC. That suits a call sequence
 but not a real connect, timeout or DNS lookup. `cap_ssdp` crossed this line
 for Android (PLG-30) and `cap_wasm` for the host tier (PLG-38), real beside
 their fakes, chosen explicitly, never silently. `tcp` and `wol` close the same
-gap for the two capabilities the sonos-remote and samsung-tv plugins lean on
-hardest.
+gap for two capabilities that remotes lean on hardest.
 
 `tcp` is a narrow POSIX-shaped contract
 (`plugin/caps/cap_tcp/include/cap_tcp.h`: `up`, `resolve`, `connect`, `probe`,
