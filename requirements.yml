@@ -1537,7 +1537,7 @@ requirements:
     text: requirements/PLG-98.md
 
   - id: PLG-102
-    title: "Experimental: a LumiLang document's `script` runs in MicroPython on a PSRAM panel, bounded and reported"
+    title: "Experimental: a Python app's script runs in MicroPython beside the app's document on a PSRAM panel, bounded and reported"
     status: gap
     kind: capability
     projects: [plugins, panel, lumilang]
@@ -1613,7 +1613,7 @@ requirements:
     text: requirements/PLG-125.md
 
   - id: PLG-126
-    title: A store app travels and is stored as one FMT-14 bundle with its files deflated, and the panel joins them when it opens the app
+    title: A store app travels and is stored as one FMT-14 bundle with its files deflated, and the panel reads both when it opens the app
     status: next
     kind: capability
     projects: [plugins, panel]
@@ -1640,7 +1640,7 @@ requirements:
     text: requirements/PLG-151.md
 
   - id: PLG-182
-    title: A document's script wakes the panel only when a handler is due or a frame is drawn
+    title: An app's script wakes the panel only when a handler is due or a frame is drawn
     status: next
     kind: capability
     projects: [plugins, lumilang]
