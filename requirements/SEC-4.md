@@ -7,10 +7,10 @@ the panel knows that somebody owns it. An approval from an application is
 worth what the panel's belief about that application is worth, so an
 unenrolled application approves nothing.
 
-This tree has answered the bootstrapping question twice the same way: the
+This tree has answered the bootstrapping question twice the same way: a
 Samsung remote pins the television's certificate on the connection that earned
-the pairing token, and the WebSocket capability pins a peer by fingerprint.
-Both rely on the pin after a moment of proof. Here the proof is physical
+the pairing token (the one written in C did; it is removed), and the WebSocket
+capability pins a peer by fingerprint. Both rely on the pin after a moment of proof. Here the proof is physical
 presence at the panel, which nobody remote can claim and NET-3 already leans
 on. So enrolment is something a person does at the glass and never completable
 from the network alone. It is per panel and application: enrolling a phone on
