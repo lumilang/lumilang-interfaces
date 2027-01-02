@@ -16,6 +16,7 @@ The Home Assistant integration (display-fleet#975) discovers a panel from a reta
 - `display` is the running board's: width and height as LVGL drives the panel, `color` as the glass shows it (`mono` on e-paper, which LVGL draws in L8), `dpi` and `shape` as lumilang lays documents out, `touch` true only when a pointer device is registered
 - `board` is the board id the probe stored; a panel with no stored board (the emulator has none) omits it
 - a deliberate stop publishes `offline` itself, since its clean DISCONNECT cancels the will
+- an `online` the broker has not acknowledged is published again with the health tick, never by a sleeper, whose `sleeping` stands (host test over mqtt-link)
 - a version or target that does not fit its field is left empty, and a board or display that does not fit is left out, never cut; the announce is read on the UI task, never the MQTT task
 
 ## note
