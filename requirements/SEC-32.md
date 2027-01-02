@@ -2,7 +2,7 @@
 
 ## need
 
-A document from the store, a share, MCP, an AI or the server, and its `script`, must not change what the panel's
+A document from the store, a share, MCP, an AI or the server, and a Python app's script, must not change what the panel's
 own screens show, take their presses or receive what is typed on them. The settings sheet and the navigation are
 the way out, and the Wi-Fi screens take a password.
 
